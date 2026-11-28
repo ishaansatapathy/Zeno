@@ -82,12 +82,14 @@ pub struct NewSession<'a> {
     pub position: i32,
     /// The lesson being played, when it was started from one. Progress is recorded against it.
     pub lesson_id: Option<Uuid>,
+    pub auth_session_id: Option<Uuid>,
 }
 
 pub async fn insert(db: &mut PgConnection, session: &NewSession<'_>) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "insert into playback_sessions (id, user_id, share_link_id, video_id, device, ip, expires_at, last_position_seconds, lesson_id) \
-         values ($1, $2, $9, $3, $4, $5, $6, $7, $8)",
+        "insert into playback_sessions (id, user_id, share_link_id, video_id, device, ip, expires_at, last_position_seconds, lesson_id, viewer_family_id) \
+         values ($1, $2, $9, $3, $4, $5, $6, $7, $8, \
+                 (select family_id from sessions where id=$10 and user_id=$2 and $8 is not null))",
     )
     .bind(session.id)
     .bind(session.user_id)
@@ -98,6 +100,7 @@ pub async fn insert(db: &mut PgConnection, session: &NewSession<'_>) -> Result<(
     .bind(session.position)
     .bind(session.lesson_id)
     .bind(session.share_link_id)
+    .bind(session.auth_session_id)
     .execute(db)
     .await?;
     Ok(())

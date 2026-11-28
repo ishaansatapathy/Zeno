@@ -64,6 +64,11 @@ pub mod policies {
         rule: Rule::per_minute(30),
         fail: Fail::Open,
     };
+    pub const PLAY_EVENTS: Policy = Policy {
+        name: "play_events",
+        rule: Rule::per_minute(12),
+        fail: Fail::Closed,
+    };
     /// Claiming a free course or any enrollment write, per account.
     pub const ENROLL: Policy = Policy {
         name: "enroll",
@@ -193,6 +198,21 @@ pub mod policies {
         name: "progress_read",
         rule: Rule::per_minute(120),
         fail: Fail::Open,
+    };
+    pub const ANALYTICS_READ: Policy = Policy {
+        name: "analytics_read",
+        rule: Rule::per_minute(30),
+        fail: Fail::Closed,
+    };
+    pub const STUDENT_WRITE: Policy = Policy {
+        name: "student_write",
+        rule: Rule::per_minute(30),
+        fail: Fail::Closed,
+    };
+    pub const STUDENT_EXPORT: Policy = Policy {
+        name: "student_export",
+        rule: Rule::per_minute(3),
+        fail: Fail::Closed,
     };
 
     /// Looking at one's workspaces, their people and their invitations, per account.

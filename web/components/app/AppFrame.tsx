@@ -49,14 +49,23 @@ export function AppFrame({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="fixed inset-x-2 top-2 z-50 flex h-12 items-stretch border border-line bg-ink/80 backdrop-blur-md sm:inset-x-3 sm:top-3">
-        <Link href="/library" aria-label="Zeno, your library" className="flex items-center px-4 text-[0.82rem] sm:px-5">
+        <Link href="/library" aria-label="Zeno, your library" className="flex items-center px-2.5 text-[0.82rem] min-[360px]:px-4 sm:px-5">
           <Mark />
         </Link>
         <div className="ml-auto flex items-stretch">
+          {user.role === "creator" && (
+            <Link
+              href="/courses"
+              aria-current={pathname.startsWith("/courses") ? "page" : undefined}
+              className="caps fillup flex items-center border-l border-line px-1.5 text-paper/80 min-[360px]:px-2.5 sm:px-5"
+            >
+              Courses
+            </Link>
+          )}
           <Link
             href="/team"
             aria-current={pathname.startsWith("/team") ? "page" : undefined}
-            className="caps fillup flex items-center border-l border-line px-5 text-paper/80"
+            className="caps fillup flex items-center border-l border-line px-1.5 text-paper/80 min-[360px]:px-2.5 sm:px-5"
           >
             Team
           </Link>
@@ -65,9 +74,9 @@ export function AppFrame({ children }: { children: ReactNode }) {
             aria-current={pathname === "/settings" ? "page" : undefined}
             aria-label={`Settings, ${user.name}`}
             title={user.email ?? undefined}
-            className="caps fillup flex items-center border-l border-line px-5 text-paper/80"
+            className="caps fillup flex items-center border-l border-line px-1.5 text-paper/80 min-[360px]:px-2.5 sm:max-w-48 sm:px-5"
           >
-            <span className="hidden sm:inline">{user.name}</span>
+            <span className="hidden truncate sm:inline">{user.name}</span>
             <span className="sm:hidden">Settings</span>
           </Link>
           <button
@@ -76,7 +85,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
               setLeaving(true);
               void signOut();
             }}
-            className="caps fillup flex items-center border-l border-line px-5 text-paper/80"
+            className="caps fillup flex items-center whitespace-nowrap border-l border-line px-1.5 text-paper/80 min-[360px]:px-2.5 sm:px-5"
           >
             Sign out
           </button>

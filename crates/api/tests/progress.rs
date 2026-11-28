@@ -193,6 +193,35 @@ db_test! {
 }
 
 db_test! {
+    async fn lesson_analytics_credits_same_screen_watch_but_not_seek_or_resume(pool: PgPool) {
+        let app = app(pool.clone());
+        let (creator, student, course) = world(&app, &pool, "analytics").await;
+        let first = session_of(&play(&app, &student, course.lesson).await);
+        beat(&app, &student, first, 0).await;
+        thirty_seconds_later(&pool, course.lesson).await;
+        beat(&app, &student, first, 30).await;
+        thirty_seconds_later(&pool, course.lesson).await;
+        beat(&app, &student, first, 390).await;
+        app.req(Method::DELETE, &format!("/v1/play/{first}")).jar(&student).send().await;
+
+        let second = session_of(&play(&app, &student, course.lesson).await);
+        thirty_seconds_later(&pool, course.lesson).await;
+        beat(&app, &student, second, 420).await;
+        assert!(zeno_api::analytics::refresh::run_once(&pool).await.unwrap());
+        let report = app.get(&format!("/v1/analytics/courses/{}", course.id))
+            .jar(&creator).send().await;
+        assert_eq!(report.status, StatusCode::OK, "{:?}", report.body);
+        assert_eq!(report.body["totals"]["views"], 2);
+        assert_eq!(report.body["totals"]["unique_viewers"], 1);
+        assert_eq!(report.body["totals"]["watch_seconds"], 30);
+        assert_eq!(report.body["totals"]["completions"], 0);
+        let retention = report.body["lessons"][0]["retention"].as_array().unwrap();
+        assert!(retention[..5].iter().all(|count| *count == 1));
+        assert!(retention[5..].iter().all(|count| *count == 0));
+    }
+}
+
+db_test! {
     async fn replacing_a_lesson_video_resets_progress_and_old_sessions_cannot_restore_it(pool: PgPool) {
         let app = app(pool.clone());
         let (creator, student, course) = world(&app, &pool, "replace").await;
@@ -300,6 +329,10 @@ db_test! {
         thirty_seconds_later(&pool, course.lesson).await;
         beat(&app, &student, again, 5).await;
         assert!(row(&pool, course.lesson).await.3);
+        let completions: i64 = sqlx::query_scalar(
+            "select count(*) from lesson_analytics_samples where lesson_id=$1 and is_completion",
+        ).bind(course.lesson).fetch_one(&pool).await.unwrap();
+        assert_eq!(completions, 1, "a replay does not add another completion");
     }
 }
 

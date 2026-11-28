@@ -2,6 +2,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 use uuid::Uuid;
 use zeno_core::model::{CourseStatus, EnrollmentSource};
 
@@ -126,11 +127,12 @@ impl EnrollmentCursor {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct EnrollmentResponse {
     pub id: Uuid,
     pub user_id: Uuid,
     pub course_id: Uuid,
+    #[schema(value_type = String)]
     pub source: EnrollmentSource,
     pub granted_by: Option<Uuid>,
     pub active: bool,
@@ -166,7 +168,7 @@ impl From<&EnrollmentRow> for EnrollmentResponse {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct EnrollmentEnvelope {
     pub enrollment: EnrollmentResponse,
 }
@@ -207,12 +209,15 @@ pub struct MyCoursesEnvelope {
     pub next_cursor: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct StudentResponse {
     pub enrollment: EnrollmentResponse,
     pub name: String,
     pub email: Option<String>,
     pub phone: Option<String>,
+    pub lessons_completed: i64,
+    pub last_seen_at: Option<DateTime<Utc>>,
+    pub active_devices: i64,
 }
 
 impl From<&StudentRow> for StudentResponse {
@@ -222,14 +227,30 @@ impl From<&StudentRow> for StudentResponse {
             name: row.name.clone(),
             email: row.email.clone(),
             phone: row.phone.clone(),
+            lessons_completed: row.lessons_completed,
+            last_seen_at: row.last_seen_at,
+            active_devices: row.active_devices,
         }
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct StudentsEnvelope {
     pub students: Vec<StudentResponse>,
     pub next_cursor: Option<String>,
+    pub lesson_count: i64,
+    pub watching_now: i64,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExtendAccessRequest {
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct EndSessionsResponse {
+    pub ended: u64,
 }
 
 #[cfg(test)]

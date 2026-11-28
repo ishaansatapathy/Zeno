@@ -66,7 +66,6 @@ enum Out {
     Unauthorized,
     Forbidden,
     Hidden,
-    NotBuilt,
     /// The playback token was accepted (whatever the playlist lookup then did).
     TokenAccepted,
 }
@@ -80,7 +79,6 @@ impl Out {
             Out::Unauthorized => status == 401,
             Out::Forbidden => status == 403,
             Out::Hidden => status == 404,
-            Out::NotBuilt => status == 501,
             Out::TokenAccepted => status != 401 && status != 403 && status != 405,
         }
     }
@@ -136,8 +134,8 @@ enum Class {
     /// A server-to-server call authorised by a signature, not by who is signed in: every caller
     /// here, whatever they hold, is refused without one.
     Webhook,
-    /// Not built yet: answers 501 to everyone, without identifying them.
-    NotBuilt,
+    /// Course analytics is visible only to the owning creator.
+    CourseAnalytics,
     /// A workspace's people, whatever they are in it: the owner and the student who is a member; everyone else
     /// is told it is not there.
     WorkspaceMember,
@@ -196,7 +194,10 @@ fn expect(class: Class, actor: Actor) -> Out {
         (Class::AdminOnly, Admin) => Out::Allowed,
         (Class::AdminOnly, _) => Out::Forbidden,
         (Class::Webhook, _) => Out::Unauthorized,
-        (Class::NotBuilt, _) => Out::NotBuilt,
+        (Class::CourseAnalytics, Anonymous) => Out::Unauthorized,
+        (Class::CourseAnalytics, Student | Outsider | Admin) => Out::Forbidden,
+        (Class::CourseAnalytics, OtherCreator) => Out::Hidden,
+        (Class::CourseAnalytics, Owner) => Out::Allowed,
         (Class::WorkspaceMember, Anonymous) => Out::Unauthorized,
         (Class::WorkspaceMember, Owner | Student) => Out::Allowed,
         (Class::WorkspaceMember, _) => Out::Hidden,
@@ -687,6 +688,10 @@ fn rows() -> Vec<Row> {
         row(post.clone(), "/v1/courses/{course}/grants", Owned).json(|w, _| json!({"user": w.outsider_email})),
         row(delete.clone(), "/v1/courses/{course}/grants/{student}?reason=matrix", Owned),
         row(get.clone(), "/v1/courses/{course}/students", Owned),
+        row(get.clone(), "/v1/courses/{course}/students.csv", Owned),
+        row(patch.clone(), "/v1/courses/{course}/students/{student}", Owned)
+            .json(|_, _| json!({"expires_at": "2090-01-01T00:00:00Z"})),
+        row(post.clone(), "/v1/courses/{course}/students/{student}/end-sessions", Owned),
         row(get.clone(), "/v1/me/courses", Signed),
         // Progress
         row(get.clone(), "/v1/courses/{course}/progress", EnrolledOnly),
@@ -753,6 +758,8 @@ fn rows() -> Vec<Row> {
         // Playback
         row(delete.clone(), "/v1/play/{session}", SessionViewer),
         row(post.clone(), "/v1/play/{session}/heartbeat", SessionViewer).json(|_, _| json!({"position_seconds": 5})),
+        row(post.clone(), "/v1/play/{session}/events", TokenValid).json(|world, _| json!({"token": &world.token, "events": [{"seq": 1, "kind": "play_start"}]})),
+        row(post.clone(), "/v1/play/{session}/events", TokenRefused).json(|world, _| json!({"token": &world.other_token, "events": [{"seq": 1, "kind": "play_start"}]})),
         row(get.clone(), "/v1/play/{session}/master.m3u8", TokenValid).token(Token::Valid),
         row(get.clone(), "/v1/play/{session}/master.m3u8", TokenRefused).token(Token::Missing),
         row(get.clone(), "/v1/play/{session}/master.m3u8", TokenRefused).token(Token::OtherSession),
@@ -761,7 +768,8 @@ fn rows() -> Vec<Row> {
         // The provider's webhook: refused for everyone, whoever they are signed in as, without a valid signature
         row(post.clone(), "/v1/webhooks/razorpay", Webhook).json(|_, _| json!({"event": "payment.captured"})),
         // Planned, not built
-        row(get.clone(), "/v1/analytics/courses/{course}", NotBuilt),
+        row(get.clone(), "/v1/analytics/courses/{course}", CourseAnalytics),
+        row(get.clone(), "/v1/admin/analytics/playback", AdminOnly),
     ]
 }
 

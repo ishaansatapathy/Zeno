@@ -14,6 +14,7 @@ pub async fn record(
     user_id: Uuid,
     lesson_id: Uuid,
     video_id: Uuid,
+    session_id: Uuid,
     position: i32,
     duration: Option<i32>,
 ) -> Result<(), sqlx::Error> {
@@ -27,10 +28,38 @@ pub async fn record(
     if !repo::still_this_video(&mut tx, lesson_id, video_id).await? {
         return Ok(());
     }
-    if !repo::insert_first(&mut tx, user_id, lesson_id, Stored::first(position)).await? {
-        if let Some((prev, elapsed)) = repo::lock(&mut tx, user_id, lesson_id).await? {
-            let next = logic::advance(prev, position, elapsed, duration);
-            repo::save(&mut tx, user_id, lesson_id, next).await?;
+    if !repo::insert_first(
+        &mut tx,
+        user_id,
+        lesson_id,
+        Stored::first(position),
+        session_id,
+    )
+    .await?
+    {
+        if let Some((prev, elapsed, last_session)) = repo::lock(&mut tx, user_id, lesson_id).await?
+        {
+            let next = logic::advance(prev, position, elapsed.round() as i64, duration);
+            repo::save(&mut tx, user_id, lesson_id, next, session_id).await?;
+            let watched = if last_session == Some(session_id) {
+                crate::analytics::samples::watched_span(
+                    prev.last_position,
+                    position,
+                    elapsed.floor() as i64,
+                )
+            } else {
+                0
+            };
+            crate::analytics::samples::progress(
+                &mut tx,
+                lesson_id,
+                user_id,
+                position,
+                duration,
+                watched,
+                next.completed && !prev.completed,
+            )
+            .await?;
         }
     }
     tx.commit().await

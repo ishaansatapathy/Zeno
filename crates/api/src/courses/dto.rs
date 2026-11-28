@@ -309,7 +309,7 @@ impl CourseCursor {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct CourseResponse {
     pub id: Uuid,
     pub creator_id: Uuid,
@@ -319,6 +319,7 @@ pub struct CourseResponse {
     pub short_description: String,
     pub price_paise: i64,
     pub currency: String,
+    #[schema(value_type = String)]
     pub status: CourseStatus,
     pub language: Option<String>,
     pub level: String,
@@ -365,12 +366,12 @@ impl From<&CourseRow> for CourseResponse {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct CourseEnvelope {
     pub course: CourseResponse,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct CourseListEnvelope {
     pub courses: Vec<CourseResponse>,
     pub next_cursor: Option<String>,

@@ -163,6 +163,22 @@ export function createApi(options: ClientOptions = {}) {
       storage: () => call(() => client.GET("/v1/me/storage")),
     },
     /** Teams: who is in one, what each may do, and the invitations that bring people in. */
+    courses: {
+      list: (cursor?: string) => call(() => client.GET("/v1/courses", { params: { query: { cursor } } })),
+      get: (id: string) => call(() => client.GET("/v1/courses/{id}", { params: { path: { id } } })),
+      analytics: (id: string, query: { from: string; to: string }) =>
+        call(() => client.GET("/v1/analytics/courses/{id}", { params: { path: { id }, query } })),
+      students: (id: string, query: { q?: string; watching?: boolean; cursor?: string }) =>
+        call(() => client.GET("/v1/courses/{id}/students", { params: { path: { id }, query } })),
+      exportStudents: (id: string, query: { q?: string; watching?: boolean }) =>
+        call(() => client.GET("/v1/courses/{id}/students.csv", { params: { path: { id }, query }, parseAs: "blob" })),
+      revoke: (id: string, user: string, reason?: string) =>
+        call(() => client.DELETE("/v1/courses/{id}/grants/{user}", { params: { path: { id, user }, query: { reason } } })),
+      extend: (id: string, user: string, expires_at: string) =>
+        call(() => client.PATCH("/v1/courses/{id}/students/{user}", { params: { path: { id, user } }, body: { expires_at } })),
+      endSessions: (id: string, user: string) =>
+        call(() => client.POST("/v1/courses/{id}/students/{user}/end-sessions", { params: { path: { id, user } } })),
+    },
     workspaces: {
       list: () => call(() => client.GET("/v1/workspaces")),
       create: (name: string) => call(() => client.POST("/v1/workspaces", { body: { name } })),

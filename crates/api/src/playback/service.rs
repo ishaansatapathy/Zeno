@@ -174,9 +174,13 @@ async fn start_with_video(
             expires_at,
             position,
             lesson_id,
+            auth_session_id: Some(user.session_id),
         },
     )
     .await?;
+    if let Some(lesson) = lesson_id {
+        crate::analytics::samples::started(&mut tx, lesson, user.id).await?;
+    }
     tx.commit().await?;
 
     let token = state.config.playback.sign(&PlaybackClaims {
@@ -238,6 +242,7 @@ pub async fn start_link(
             expires_at,
             position: 0,
             lesson_id: None,
+            auth_session_id: None,
         },
     )
     .await?;
@@ -474,7 +479,7 @@ pub async fn heartbeat(
     // fails the heartbeat still succeeds, and the next one folds the position in.
     if let (Some(lesson_id), Some(video_id), Some(position)) = (lesson_id, video_id, position) {
         if let Err(err) = crate::progress::service::record(
-            state, user.id, lesson_id, video_id, position, duration,
+            state, user.id, lesson_id, video_id, session_id, position, duration,
         )
         .await
         {

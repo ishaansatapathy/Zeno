@@ -3,6 +3,8 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
+use chrono::{Duration, Timelike, Utc};
+use common::contract::Contract;
 use common::*;
 use futures_util::join;
 use serde_json::json;
@@ -144,6 +146,138 @@ async fn user_id(pool: &PgPool, email: &str) -> Uuid {
         .fetch_one(pool)
         .await
         .unwrap()
+}
+
+db_test! {
+    async fn creator_roster_has_literal_search_keyset_pages_progress_and_scoped_devices(pool: PgPool) {
+        let app = app(pool.clone());
+        let creator = signup_verified_as(&app, "roster-owner@x.in", "creator").await;
+        let outsider = signup_verified_as(&app, "roster-outsider@x.in", "creator").await;
+        let student = signup_verified(&app, "roster-student@x.in").await;
+        let _other = signup_verified(&app, "roster-other@x.in").await;
+        let course = build_course(&app, &pool, &creator, "Roster course", 0, false, true).await;
+        let other_course = create_course(&app, &creator, "Same video elsewhere", 0).await;
+        let other_lesson = attach(&app, &creator, other_course, course.video, "Shared video", false).await;
+        let user = user_id(&pool, "roster-student@x.in").await;
+        sqlx::query("update users set name='=SUM(1,2) 100%_ Lab' where id=$1")
+            .bind(user).execute(&pool).await.unwrap();
+        assert_eq!(grant(&app, &creator, course.course, user).await.status, StatusCode::CREATED);
+        assert_eq!(grant(&app, &creator, course.course, "roster-other@x.in").await.status, StatusCode::CREATED);
+        let started = start_lesson(&app, &student, course.lesson).await;
+        assert_eq!(started.status, StatusCode::CREATED, "{:?}", started.body);
+        let session = session_id(&started);
+        let (same_device, elsewhere, idle): (Uuid, Uuid, Uuid) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        sqlx::query(
+            "insert into playback_sessions(id,user_id,video_id,lesson_id,viewer_family_id,last_seen_at,expires_at)
+             select x.id,s.user_id,s.video_id,x.lesson_id,
+                    case when x.id=$2 then s.viewer_family_id else x.id end,
+                    now()-x.age,now()+interval '1 hour'
+             from playback_sessions s cross join
+                  (values ($2::uuid,$5::uuid,interval '0 seconds'),($3,$6,interval '0 seconds'),($4,$5,interval '4 minutes'))
+                  x(id,lesson_id,age) where s.id=$1",
+        ).bind(session).bind(same_device).bind(elsewhere).bind(idle).bind(course.lesson).bind(other_lesson)
+            .execute(&pool).await.unwrap();
+        sqlx::query(
+            "insert into lesson_progress(user_id,lesson_id,last_position_seconds,furthest_seconds,watched_seconds,completed_at)
+             values ($1,$2,120,120,120,now())",
+        ).bind(user).bind(course.lesson).execute(&pool).await.unwrap();
+
+        let url = format!("/v1/courses/{}/students", course.course);
+        let contract = Contract::new();
+        let first = app.get(&format!("{url}?limit=1")).jar(&creator).send().await;
+        assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+        contract.check("get", "/v1/courses/{id}/students", &first);
+        let cursor = first.body["next_cursor"].as_str().unwrap();
+        let second = app.get(&format!("{url}?limit=1&cursor={cursor}")).jar(&creator).send().await;
+        assert_ne!(first.body["students"][0]["enrollment"]["id"], second.body["students"][0]["enrollment"]["id"]);
+        assert!(second.body["next_cursor"].is_null());
+
+        let watching = app.get(&format!("{url}?watching=true&q=100%25_")).jar(&creator).send().await;
+        assert_eq!(watching.status, StatusCode::OK, "{:?}", watching.body);
+        assert_eq!(watching.body["watching_now"], 1);
+        assert_eq!(watching.body["lesson_count"], 1);
+        let row = &watching.body["students"][0];
+        assert_eq!(row["enrollment"]["user_id"], json!(user));
+        assert_eq!(row["active_devices"], 1, "two streams from one sign-in count as one device");
+        assert_eq!(row["lessons_completed"], 1);
+        assert!(row["last_seen_at"].is_string());
+        let literal = app.get(&format!("{url}?q=%25_")).jar(&creator).send().await;
+        assert_eq!(literal.body["students"].as_array().unwrap().len(), 1);
+
+        let denied = app.get(&format!("{url}.csv")).jar(&outsider).send().await;
+        assert_eq!(denied.status, StatusCode::NOT_FOUND);
+        let csv = app.get(&format!("{url}.csv?q=100%25_")).jar(&creator).send().await;
+        assert_eq!(csv.status, StatusCode::OK);
+        assert_eq!(csv.headers["content-type"], "text/csv; charset=utf-8");
+        assert_eq!(csv.headers["cache-control"], "private, no-store");
+        let csv = csv.body.as_str().unwrap();
+        assert!(csv.contains("\"'=SUM(1,2) 100%_ Lab\""), "{csv}");
+        assert!(!csv.contains("roster-other@"));
+
+        let end = format!("{url}/{user}/end-sessions");
+        let ended = app.post(&end).jar(&creator).send().await;
+        assert_eq!(ended.status, StatusCode::OK, "{:?}", ended.body);
+        assert_eq!(ended.body["ended"], 3);
+        contract.check("post", "/v1/courses/{id}/students/{user}/end-sessions", &ended);
+        assert_eq!(app.post(&end).jar(&creator).send().await.body["ended"], 0);
+        let external_ended: bool = sqlx::query_scalar("select ended_at is not null from playback_sessions where id=$1")
+            .bind(elsewhere).fetch_one(&pool).await.unwrap();
+        assert!(!external_ended);
+        let heartbeat = app.post(&format!("/v1/play/{session}/heartbeat")).jar(&student).json(json!({})).send().await;
+        assert_eq!(heartbeat.code(), "session_ended");
+        assert_eq!(start_lesson(&app, &student, course.lesson).await.status, StatusCode::CREATED);
+
+        sqlx::query(
+            "with extra as (
+                insert into users(email,name,password_hash)
+                select 'roster-export-' || n || '@x.in','Export sample','fixture'
+                from generate_series(1,251) n returning id
+             )
+             insert into enrollments(user_id,course_id,source)
+             select id,$1,'grant' from extra",
+        ).bind(course.course).execute(&pool).await.unwrap();
+        let export = app.get(&format!("{url}.csv?q=Export%20sample")).jar(&creator).send().await;
+        assert_eq!(export.status, StatusCode::OK);
+        assert_eq!(export.body.as_str().unwrap().lines().count(), 252, "CSV includes both batches");
+    }
+}
+
+db_test! {
+    async fn expiry_extension_preserves_paid_entitlements_and_never_revives_revoked_access(pool: PgPool) {
+        let app = app(pool.clone());
+        let creator = signup_verified_as(&app, "expiry-owner@x.in", "creator").await;
+        let _student = signup_verified(&app, "expiry-student@x.in").await;
+        let course = create_course(&app, &creator, "Course with expiry", 1000).await;
+        let user = user_id(&pool, "expiry-student@x.in").await;
+        let expiry = Utc::now() + Duration::days(1);
+        let payment: Uuid = sqlx::query_scalar(
+            "insert into payments(provider_ref,amount_paise,raw_event) values ('expiry-fixture',1000,'{}') returning id",
+        ).fetch_one(&pool).await.unwrap();
+        sqlx::query("insert into enrollments(user_id,course_id,payment_id,source,expires_at) values ($1,$2,$3,'payment',$4)")
+            .bind(user).bind(course).bind(payment).bind(expiry).execute(&pool).await.unwrap();
+        let url = format!("/v1/courses/{course}/students/{user}");
+        let later = (expiry + Duration::days(10)).with_nanosecond(123_456_789).unwrap()
+            .to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+        let sooner = expiry - Duration::hours(1);
+        let bad = app.req(Method::PATCH, &url).jar(&creator).json(json!({"expires_at": sooner})).send().await;
+        assert_eq!(bad.code(), "expiry_not_extended");
+        for _ in 0..2 {
+            let updated = app.req(Method::PATCH, &url).jar(&creator).json(json!({"expires_at": later})).send().await;
+            assert_eq!(updated.status, StatusCode::OK, "{:?}", updated.body);
+            assert_eq!(updated.body["enrollment"]["source"], "payment");
+            Contract::new().check("patch", "/v1/courses/{id}/students/{user}", &updated);
+        }
+        let (kept, audits): (Uuid, i64) = sqlx::query_as(
+            "select e.payment_id,(select count(*) from enrollment_events where enrollment_id=e.id and action='extended')
+             from enrollments e where e.course_id=$1 and e.user_id=$2",
+        ).bind(course).bind(user).fetch_one(&pool).await.unwrap();
+        assert_eq!((kept, audits), (payment, 1));
+        let revoked = app.req(Method::DELETE, &format!("/v1/courses/{course}/grants/{user}")).jar(&creator).send().await;
+        assert_eq!(revoked.status, StatusCode::NO_CONTENT);
+        let denied = app.req(Method::PATCH, &url).jar(&creator)
+            .json(json!({"expires_at": expiry + Duration::days(20)})).send().await;
+        assert_eq!(denied.code(), "access_revoked");
+    }
 }
 
 db_test! {

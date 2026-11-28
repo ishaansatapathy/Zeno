@@ -301,28 +301,9 @@ pub struct StudentRow {
     pub name: String,
     pub email: Option<String>,
     pub phone: Option<String>,
-}
-
-pub async fn list_for_course(
-    db: &PgPool,
-    course_id: Uuid,
-    cursor: Option<EnrollmentCursor>,
-    limit: i64,
-) -> Result<Vec<StudentRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
-        "select e.{}, u.name, u.email, u.phone \
-         from enrollments e join users u on u.id=e.user_id \
-         where e.course_id=$1 \
-           and ($2::timestamptz is null or (e.created_at, e.id) < ($2,$3)) \
-         order by e.created_at desc, e.id desc limit $4",
-        ENROLLMENT_COLUMNS.replace(", ", ", e.")
-    ))
-    .bind(course_id)
-    .bind(cursor.map(|value| value.created_at))
-    .bind(cursor.map(|value| value.id))
-    .bind(limit)
-    .fetch_all(db)
-    .await
+    pub lessons_completed: i64,
+    pub last_seen_at: Option<DateTime<Utc>>,
+    pub active_devices: i64,
 }
 
 pub async fn find_course<'e>(

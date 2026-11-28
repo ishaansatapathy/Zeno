@@ -39,7 +39,8 @@ struct StoredRow {
     furthest_seconds: i32,
     watched_seconds: i32,
     completed: bool,
-    elapsed_secs: i64,
+    elapsed_secs: f64,
+    analytics_session_id: Option<Uuid>,
 }
 
 /// Creates the row for a first sighting. Returns false if it already existed (another heartbeat
@@ -49,17 +50,19 @@ pub async fn insert_first(
     user_id: Uuid,
     lesson_id: Uuid,
     first: Stored,
+    session_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
     let inserted = sqlx::query(
         "insert into lesson_progress \
-            (user_id, lesson_id, last_position_seconds, furthest_seconds, watched_seconds) \
-         values ($1,$2,$3,$4,$5) on conflict do nothing",
+            (user_id, lesson_id, last_position_seconds, furthest_seconds, watched_seconds, analytics_session_id) \
+         values ($1,$2,$3,$4,$5,$6) on conflict do nothing",
     )
     .bind(user_id)
     .bind(lesson_id)
     .bind(first.last_position)
     .bind(first.furthest)
     .bind(first.watched)
+    .bind(session_id)
     .execute(db)
     .await?;
     Ok(inserted.rows_affected() == 1)
@@ -71,11 +74,11 @@ pub async fn lock(
     db: &mut PgConnection,
     user_id: Uuid,
     lesson_id: Uuid,
-) -> Result<Option<(Stored, i64)>, sqlx::Error> {
+) -> Result<Option<(Stored, f64, Option<Uuid>)>, sqlx::Error> {
     let row: Option<StoredRow> = sqlx::query_as(
         "select last_position_seconds, furthest_seconds, watched_seconds, \
-                completed_at is not null as completed, \
-                extract(epoch from now() - last_watched_at)::bigint as elapsed_secs \
+                completed_at is not null as completed, analytics_session_id, \
+                extract(epoch from clock_timestamp() - last_watched_at)::double precision as elapsed_secs \
          from lesson_progress where user_id=$1 and lesson_id=$2 for update",
     )
     .bind(user_id)
@@ -91,6 +94,7 @@ pub async fn lock(
                 completed: row.completed,
             },
             row.elapsed_secs,
+            row.analytics_session_id,
         )
     }))
 }
@@ -100,10 +104,11 @@ pub async fn save(
     user_id: Uuid,
     lesson_id: Uuid,
     state: Stored,
+    session_id: Uuid,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "update lesson_progress set last_position_seconds=$3, furthest_seconds=$4, \
-            watched_seconds=$5, last_watched_at=now(), \
+            watched_seconds=$5, last_watched_at=clock_timestamp(), analytics_session_id=$7, \
             completed_at=case when $6 then coalesce(completed_at, now()) else completed_at end \
          where user_id=$1 and lesson_id=$2",
     )
@@ -113,6 +118,7 @@ pub async fn save(
     .bind(state.furthest)
     .bind(state.watched)
     .bind(state.completed)
+    .bind(session_id)
     .execute(db)
     .await?;
     Ok(())

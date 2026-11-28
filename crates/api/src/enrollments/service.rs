@@ -5,16 +5,16 @@ use zeno_core::model::{CourseStatus, EnrollmentSource, Role};
 
 use crate::auth::extractor::AuthUser;
 use crate::enrollments::dto::{Contact, EnrollmentCursor, GrantInput};
-use crate::enrollments::repo::{self, EnrollmentRow, MyCourseRow, StudentRow};
+use crate::enrollments::repo::{self, EnrollmentRow, MyCourseRow};
 use crate::error::ApiError;
 use crate::mail::OutgoingEmail;
 use crate::outbox;
 use crate::state::AppState;
 
-const COURSE_ROLES: &[Role] = &[Role::Creator, Role::Admin];
+pub(super) const COURSE_ROLES: &[Role] = &[Role::Creator, Role::Admin];
 const INVITE_TTL_DAYS: i64 = 7;
 
-fn not_found(subject: &'static str) -> ApiError {
+pub(super) fn not_found(subject: &'static str) -> ApiError {
     ApiError::Http {
         status: StatusCode::NOT_FOUND,
         code: "not_found",
@@ -26,7 +26,7 @@ fn admin(user: &AuthUser) -> bool {
     user.role == Role::Admin
 }
 
-fn ensure_owner(user: &AuthUser, creator_id: Uuid) -> Result<(), ApiError> {
+pub(super) fn ensure_owner(user: &AuthUser, creator_id: Uuid) -> Result<(), ApiError> {
     user.require_role(COURSE_ROLES)?;
     if admin(user) || user.id == creator_id {
         Ok(())
@@ -300,7 +300,7 @@ pub async fn revoke(
     Ok(())
 }
 
-fn page_limit(requested: Option<u32>) -> i64 {
+pub(super) fn page_limit(requested: Option<u32>) -> i64 {
     i64::from(requested.unwrap_or(20).clamp(1, 50))
 }
 
@@ -312,34 +312,6 @@ pub async fn list_mine(
 ) -> Result<(Vec<MyCourseRow>, Option<EnrollmentCursor>), ApiError> {
     let limit = page_limit(requested_limit);
     let mut rows = repo::list_for_user(&state.db, user.id, cursor, limit + 1).await?;
-    let more = rows.len() > limit as usize;
-    if more {
-        rows.pop();
-    }
-    let next = more.then(|| {
-        let row = rows.last().expect("a page with more rows is non-empty");
-        EnrollmentCursor {
-            created_at: row.enrollment.created_at,
-            id: row.enrollment.id,
-        }
-    });
-    Ok((rows, next))
-}
-
-pub async fn list_students(
-    state: &AppState,
-    actor: &AuthUser,
-    course_id: Uuid,
-    cursor: Option<EnrollmentCursor>,
-    requested_limit: Option<u32>,
-) -> Result<(Vec<StudentRow>, Option<EnrollmentCursor>), ApiError> {
-    actor.require_role(COURSE_ROLES)?;
-    let course = repo::find_course(&state.db, course_id)
-        .await?
-        .ok_or_else(|| not_found("Course"))?;
-    ensure_owner(actor, course.creator_id)?;
-    let limit = page_limit(requested_limit);
-    let mut rows = repo::list_for_course(&state.db, course_id, cursor, limit + 1).await?;
     let more = rows.len() > limit as usize;
     if more {
         rows.pop();

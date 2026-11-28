@@ -1,4 +1,4 @@
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::auth::extractor::{ApiJson, AuthUser, Client};
 use crate::error::{ApiError, ErrorBody};
+use crate::playback::events::{self, PlaybackEventBatch};
 use crate::playback::service::{self, HEARTBEAT_SECS};
 use crate::ratelimit::{self, policies};
 use crate::state::AppState;
@@ -17,10 +18,12 @@ use crate::state::AppState;
 /// Mounted at `/v1/play`. Playlist routes are authorised by the token in `?t=` alone: players
 /// fetch them without cookies. Heartbeat and stop are the signed-in viewer's own calls.
 pub fn router() -> Router<AppState> {
+    let event_limit = DefaultBodyLimit::max(events::BODY_LIMIT);
     Router::new()
         .route("/:session", delete(stop))
         .route("/:session/master.m3u8", get(master))
         .route("/:session/heartbeat", post(heartbeat))
+        .route("/:session/events", post(collect_events).layer(event_limit))
         .route("/:session/:file", get(media))
 }
 
@@ -202,6 +205,38 @@ fn session_id(raw: &str) -> Result<Uuid, ApiError> {
         code: "not_found",
         message: "Playback session not found.".into(),
     })
+}
+
+/// Records bounded playback metrics for a signed-in or shared viewing. Uses the playlist token
+/// in the request body so that browsers can flush the batch on pagehide.
+#[utoipa::path(
+    post,
+    path = "/v1/play/{session}/events",
+    operation_id = "play_collect_events",
+    tag = "playback",
+    params(("session" = Uuid, Path, description = "The viewing.")),
+    request_body = PlaybackEventBatch,
+    responses(
+        (status = 204, description = "Batch accepted. Previously accepted sequence numbers are ignored."),
+        (status = 403, description = "`playback_denied` or `forbidden_origin`.", body = ErrorBody),
+        (status = 422, description = "`validation_failed` or `invalid_request`.", body = ErrorBody),
+        (status = 429, description = "`too_many_requests`: the viewing's event budget is full.", body = ErrorBody),
+        (status = 503, description = "Rate limiting unavailable. Playback can continue.", body = ErrorBody),
+    )
+)]
+pub async fn collect_events(
+    State(state): State<AppState>,
+    Path(session): Path<String>,
+    ApiJson(batch): ApiJson<PlaybackEventBatch>,
+) -> Result<StatusCode, ApiError> {
+    let id = Uuid::parse_str(&session).map_err(|_| {
+        ApiError::forbidden(
+            "playback_denied",
+            "This playback session cannot accept events.",
+        )
+    })?;
+    events::ingest(&state, id, batch).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize, ToSchema)]

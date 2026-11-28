@@ -23,6 +23,14 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let config = ApiConfig::from_env().context("invalid configuration")?;
+    if std::env::args().nth(1).as_deref() == Some("--rebuild-analytics") {
+        let db = zeno_core::db::connect(&config.core.database_url, 2).await?;
+        if !zeno_api::analytics::refresh::rebuild(&db).await? {
+            bail!("an analytics refresh is already running");
+        }
+        tracing::info!("rebuilt analytics for the retained history");
+        return Ok(());
+    }
     if config.core.env.is_production() {
         bail!("no production mail transport is configured yet; refusing to start in production");
     }
@@ -40,6 +48,9 @@ async fn main() -> anyhow::Result<()> {
             .await
             .context("running migrations")?;
     }
+    zeno_api::analytics::refresh::maintain_sample_partitions(&db)
+        .await
+        .context("preparing analytics sample partitions")?;
 
     let redis = redis::Client::open(config.core.redis_url.as_str()).context("invalid REDIS_URL")?;
     let redis = redis::aio::ConnectionManager::new(redis)
@@ -71,6 +82,7 @@ async fn main() -> anyhow::Result<()> {
 
     zeno_api::outbox::spawn_retry_loop(state.clone());
     zeno_api::ledger::integrity::spawn_daily(state.clone());
+    zeno_api::analytics::refresh::spawn_periodic(state.db.clone());
     zeno_api::reconcile::spawn_periodic(
         state.clone(),
         std::time::Duration::from_secs(state.config.reconcile_interval_secs),

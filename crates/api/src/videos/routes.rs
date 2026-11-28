@@ -191,6 +191,7 @@ pub(crate) async fn resume(
         (status = 403, description = "`forbidden` or `forbidden_origin`.", body = ErrorBody),
         (status = 404, description = "`not_found`", body = ErrorBody),
         (status = 409, description = "`upload_incomplete` (the message says which parts are missing), `upload_expired`, `not_uploading`, `video_failed` or `size_mismatch`.", body = ErrorBody),
+        (status = 413, description = "`storage_quota_exceeded`: this recording exceeds the available account storage, or `payload_too_large`.", body = ErrorBody),
         (status = 422, description = "`validation_failed`: `size_bytes` is missing, zero, over the limit, or not the size a file's upload was started with.", body = ErrorBody),
     )
 )]

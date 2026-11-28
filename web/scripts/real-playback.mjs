@@ -1,4 +1,4 @@
-// Does a real encrypted video play through the share page, in real Chrome?
+// Does a real encrypted video play through the share or team page, in real Chrome?
 //
 // The browser tests cannot answer that: Playwright's Chromium cannot decode H.264. This uses the
 // real thing end to end: a video made with ffmpeg is uploaded through the API, encoded by the real
@@ -26,11 +26,12 @@ const option = (name, fallback) => {
 };
 const apiLog = option("api-log");
 if (!apiLog) {
-  console.error("Usage: node scripts/real-playback.mjs --api-log <the API's JSON log> [--base http://localhost:3000] [--seconds 60]");
+  console.error("Usage: node scripts/real-playback.mjs --api-log <the API's JSON log> [--base http://localhost:3000] [--seconds 60] [--team]");
   process.exit(2);
 }
 const BASE = option("base", "http://localhost:3000");
 const SECONDS = Number(option("seconds", "60"));
+const TEAM = args.includes("--team");
 // `--keys-only` shuts the player's own check of its link out, so what ends a revoked viewing is the key server
 // alone (the check is the second line of defence, and would hide how far the keys reach). `--wait` lets the
 // video play that many seconds before the revoke, to see where in a key period it lands.
@@ -41,19 +42,46 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const started = Date.now();
 const say = (...parts) => console.log(`${((Date.now() - started) / 1000).toFixed(1).padStart(6)}s`, ...parts);
 
-function mailedToken(email) {
+function mailedToken(email, route = "verify-email") {
   for (const line of fs.readFileSync(apiLog, "utf8").split("\n")) {
     if (!line.startsWith("{")) continue;
     try {
       const entry = JSON.parse(line);
       if (entry.fields?.to !== email) continue;
-      const match = /\/verify-email\/([A-Za-z0-9_-]+)/.exec(entry.fields.message ?? "");
+      const match = new RegExp(`/${route}/([A-Za-z0-9_-]+)`).exec(entry.fields.message ?? "");
       if (match) return match[1];
     } catch {
       /* not a log line we care about */
     }
   }
   return null;
+}
+
+async function waitForMail(email, route) {
+  for (let tries = 0; tries < 80; tries += 1) {
+    const token = mailedToken(email, route);
+    if (token) return token;
+    await sleep(250);
+  }
+  throw new Error(`No ${route} email in the API log`);
+}
+
+async function requireOk(response, step) {
+  if (!response.ok()) throw new Error(`${step} returned HTTP ${response.status()}`);
+  return response;
+}
+
+function acceptedEventBatches(sessionId) {
+  const route = `/v1/play/${sessionId}/events`;
+  return fs.readFileSync(apiLog, "utf8").split("\n").filter((line) => {
+    if (!line.includes(route)) return false;
+    try {
+      const entry = JSON.parse(line);
+      return entry.span?.path === route && entry.span?.method === "POST" && Number(entry.fields?.status) === 204;
+    } catch {
+      return false;
+    }
+  }).length;
 }
 
 // A video with a moving picture and a tone.
@@ -94,6 +122,68 @@ if (status !== "ready") throw new Error(`the worker left the video ${status}`);
 say(`video ready ${((Date.now() - uploadedAt) / 1000).toFixed(1)}s after upload (a ${SECONDS} s clip, ${(file.length / 1e6).toFixed(1)} MB)`);
 
 const recording = (await (await api.post("/v1/recordings", { data: { source: "upload", title: "Playback check", video_id: created.video.id } })).json()).recording;
+if (TEAM) {
+  const workspace = (await (await requireOk(await api.post("/v1/workspaces", { data: { name: "Playback check" } }), "create team")).json()).workspace;
+  await requireOk(await api.put(`/v1/workspaces/${workspace.id}/recordings/${recording.id}`), "add recording");
+
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    const page = await browser.newPage({ baseURL: BASE });
+    const viewer = `team-viewer.${Date.now().toString(36)}@example.com`;
+    const password = "correct horse battery staple";
+    await requireOk(await page.request.post("/v1/auth/register", { data: { name: "Team Viewer", email: viewer, password, role: "student" } }), "register viewer");
+    await requireOk(await page.request.post("/v1/auth/verify-email", { data: { token: await waitForMail(viewer, "verify-email") } }), "verify viewer");
+    await requireOk(await page.request.post("/v1/auth/login", { data: { email: viewer, password } }), "sign in viewer");
+    await requireOk(await api.post(`/v1/workspaces/${workspace.id}/invites`, { data: { email: viewer, role: "member" } }), "invite viewer");
+    await requireOk(await page.request.post("/v1/invites/accept", { data: { token: await waitForMail(viewer, "invite") } }), "accept invitation");
+
+    const telemetry = [];
+    page.on("response", (response) => {
+      if (response.status() === 204 && response.request().method() === "POST" && response.url().endsWith("/events")) {
+        const events = response.request().postDataJSON()?.events;
+        if (Array.isArray(events)) telemetry.push(...events.map((event) => event.kind));
+      }
+    });
+    await page.goto(`/team/${workspace.id}`);
+    const watch = page.getByRole("button", { name: "Watch Playback check" });
+    const waiting = page.waitForResponse((response) => response.status() === 201 && response.url().endsWith(`/videos/${created.video.id}/play`));
+    await watch.click();
+    const playback = (await (await waiting).json()).playback;
+    await page.waitForFunction(() => {
+      const video = document.querySelector("video");
+      return video?.videoWidth > 0 && video.currentTime > 4 && !video.paused;
+    }, null, { timeout: 30_000 });
+    await requireOk(await page.request.post(`/v1/play/${playback.session_id}/heartbeat`, { data: { position_seconds: 4 } }), "save resume point");
+    const stop = page.waitForResponse((response) => response.status() === 204 && response.url().endsWith(`/play/${playback.session_id}`));
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await stop;
+    const reopening = page.waitForResponse((response) => response.status() === 201 && response.url().endsWith(`/videos/${created.video.id}/play`));
+    await watch.click();
+    const second = (await (await reopening).json()).playback;
+    await page.waitForFunction(() => document.querySelector("video")?.readyState >= 2, null, { timeout: 30_000 });
+    const resumed = await page.locator("video").evaluate((video) => video.currentTime);
+    if (resumed < 3.5) throw new Error(`Team video resumed at ${resumed} s instead of 4 s`);
+    await page.waitForFunction(() => document.querySelector("video")?.ended, null, { timeout: Math.max(30_000, SECONDS * 2000) });
+    for (let tries = 0; tries < 20 && !telemetry.includes("ended"); tries += 1) await sleep(250);
+    for (const event of ["play_start", "first_frame", "watch_time", "ended"]) {
+      if (!telemetry.includes(event)) throw new Error(`Missing accepted ${event} event`);
+    }
+    await page.locator("video").evaluate((video) => new Promise((resolve) => {
+      video.addEventListener("seeked", () => resolve(), { once: true });
+      video.currentTime = 2;
+    }));
+    // Chrome can detach an unloading document before Playwright receives the beacon response.
+    const beforeNavigation = acceptedEventBatches(second.session_id);
+    await page.goto("/team");
+    for (let tries = 0; tries < 20 && acceptedEventBatches(second.session_id) === beforeNavigation; tries += 1) await sleep(250);
+    if (acceptedEventBatches(second.session_id) <= beforeNavigation) throw new Error("The API did not accept a pagehide beacon");
+    say(`Team member played encrypted video to the end, resumed at ${resumed.toFixed(1)} s, and flushed playback events on navigation`);
+  } finally {
+    await browser.close();
+    await api.dispose();
+  }
+  process.exit(0);
+}
 const link = (await (await api.post(`/v1/recordings/${recording.id}/links`, { data: {} })).json()).link;
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });

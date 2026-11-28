@@ -84,16 +84,14 @@ An upload that would not fit is refused with `413 storage_quota_exceeded` before
 and the message says what it needed and what is left. The count that decides is made inside the transaction that
 adds the video, under a lock on the account's row (`for no key update`, which does not hold up anything that
 only refers to the account), so uploads started at the same moment cannot all be told there is room for the
-last of it: eight at once for room for two made exactly two (and five without the lock, which is how the test
-was shown to catch the race). A recording that is still being made has no size yet, so it is checked as it
-comes: starting needs one byte of room, and each part is asked for with where it ends in the recording, which
-must still fit beside what else the account keeps. The extension keeps its own copy, so a refusal part way
-loses nothing, and the recording is finished later (*Finishing what was cut short*, in extension.md) once room
-is made. Parts of recordings made at once are not serialised (a part a second could not afford it), so several
-long recordings can together pass the limit by a part or two each.
+last of it. For a streaming recording, each signed part reserves its end offset under the same account
+lock. The reservation only grows, so retrying a part does not charge it twice. Completion checks the
+verified size under the account lock and replaces the reservation with the final size when it queues
+processing. Aborting, deletion, and expired upload cleanup release the reservation. The extension keeps
+its local copy when storage is full and can resume after room is made.
 
 `GET /v1/me/storage` returns `{"storage": {"used_bytes", "quota_bytes", "remaining_bytes", "videos"}}`. The
-sum reads one covering index (`videos_owner_usage`) and never the rows.
+sum includes open reservations and uses the account's usage index to find the qualifying videos.
 
 ## Video API
 
@@ -743,6 +741,7 @@ Three things try to get around the payment path from the outside, and a mutation
 | `GET /v1/play/:session/master.m3u8?t=` | The master playlist, rewritten for this viewer. Authorised by the token alone (players send no cookies) |
 | `GET /v1/play/:session/:rendition.m3u8?t=` | A rendition's playlist: segments become presigned storage URLs valid for the session, the key URI points at the key server |
 | `POST /v1/play/:session/heartbeat` | Every 30 s with `{"position_seconds": n}`: keeps the session alive and saves the position for resume |
+| `POST /v1/play/:session/events` | Record a batch of playback measurements using the playlist token in the JSON body. Also works for shared viewings |
 | `DELETE /v1/play/:session` | Stop watching and free the screen |
 | `GET /v1/keys/:video_id?t=` | `zeno-keyserver`: the 16-byte AES key, `no-store` |
 
@@ -760,4 +759,72 @@ Playback and key responses are private, `no-store`, and carry `Referrer-Policy: 
 
 The watermark (`name · phone or email · session code`) is for the player to draw over the video and keep moving; it is what makes a screen recording traceable to an account and a session.
 
-Other endpoints from the plan answer `501` until they are built. Not built yet: phone OTP sign-in, 2FA, Google sign-in, CAPTCHA, a production mail transport (the API refuses to start in production until one exists).
+### Playback measurements
+
+The web players send `{token, events: [{seq, kind, value?}]}` about every 15 seconds and flush on
+`pagehide` using a same-origin beacon. The API accepts up to 24 events and 8 KiB per batch, at most
+12 batches per minute per session. Event kinds cover player starts, first frames, rebuffering,
+quality, errors, seeks, watch time and endings. Values are bounded numbers: milliseconds for times,
+vertical pixels for quality, seconds for seek and categories 1–4 for authorization, network, media
+and startup errors. The payload carries no user-supplied text or browser identifiers.
+
+The playback token must match a session with current viewing access. Telemetry leaves playback
+liveness alone. A final beacon can arrive up to 30 seconds after an explicit stop while access
+remains valid. The API ignores repeated sequence numbers even across UTC midnight and bounds
+accepted watch time to twice server-measured session time. This is a plausibility ceiling for
+client observations. PostgreSQL partitions by the session's UTC start day, timestamps each event
+on receipt. The hourly sweep creates seven future buckets and drops old ones. It retains 91 UTC
+buckets so the oldest of the 90 IST report days can be rebuilt for sessions crossing midnight.
+Ship migrations before the API and web app.
+
+## Analytics
+
+| Endpoint | Access | Report |
+| --- | --- | --- |
+| `GET /v1/analytics/courses/:id` | Owning creator | Course totals, daily revenue, enrollments and refunds, plus per-lesson views, unique viewers, watch time, completions and retention |
+| `GET /v1/admin/analytics/playback` | Admin | Time to first frame at p50/p95 and the ratio of buffering time to buffering plus watched time |
+
+Both accept inclusive `from` and `to` in `YYYY-MM-DD`, default to the latest 30 IST dates, and
+serve up to 90 IST dates. Responses are private. `refreshed_at` is null until the first rollup
+commits. The job runs on startup and hourly, replaces the latest three days, and catches up from
+the last successful day after downtime. All rows in a report come from one database snapshot.
+To rebuild the retained history from source data, run `cargo run -p zeno-api -- --rebuild-analytics`
+against the migrated database. Another refresh holding the advisory lock causes the command to exit.
+
+A lesson view means an authenticated lesson playback session started. Watch time and the 100
+retention buckets come from consecutive positions on the same screen, bounded by elapsed server
+time. A new screen's first position and large seek jumps earn zero watch time. Completions follow
+the existing progress rule. Uniques are deduplicated across the whole requested date range, and
+soft-deleted lessons appear while the range includes their history. Drop-off timestamps use the
+current video's duration, so they are approximate if the lesson's video was replaced. Lesson
+measurements begin with migration 0036. Historical orders and enrollments are included if they
+fall in the requested range. Revenue is paid order value in INR paise. Refund totals count
+succeeded refunds for charges that funded a sale. Enrollments count first enrollments.
+
+Reports contain aggregate counts. The admin report suppresses metrics for fewer than five
+measured viewers. Signed-in viewers are deduplicated across sessions and anonymous viewers are
+counted by session. Each session contributes its first measured frame once within the range.
+
+### Student management
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /v1/courses/:id/students` | Course roster with cursor pagination, `q` for literal name/email/phone search, and `watching=true` for current viewers |
+| `GET /v1/courses/:id/students.csv` | Stream a snapshot of the filtered roster across all pages as a private attachment |
+| `PATCH /v1/courses/:id/students/:user` | Extend a finite expiry with `{"expires_at": "<RFC 3339>"}` and record the action |
+| `POST /v1/courses/:id/students/:user/end-sessions` | End that student's open lesson sessions for this course and return the number ended |
+| `DELETE /v1/courses/:id/grants/:user` | Revoke enrollment access with an optional `reason` |
+
+The roster and mutations follow the existing owner/admin policy. Progress counts completed current
+video lessons. Last seen is the student's latest lesson progress or stream activity for the course.
+`watching_now` counts distinct enrolled viewers with a valid stream in the playback idle window.
+Active devices count distinct active login families, with a per-stream fallback for playback
+created before migration 0037. The API exposes counts and timestamps without device identifiers.
+
+Extensions preserve the entitlement source and payment reference. They may renew an expired
+enrollment, and reject attempts to shorten, cap an indefinite enrollment or revive a revoked one.
+Ending a session leaves enrollment access intact and stops only streams started through the
+course's lessons, including when courses share a video. The CSV uses a consistent read snapshot
+and escapes spreadsheet formula prefixes.
+
+Phone OTP sign-in, 2FA, Google sign-in, CAPTCHA and a production mail transport are planned.

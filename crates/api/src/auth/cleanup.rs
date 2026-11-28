@@ -49,6 +49,9 @@ pub fn spawn_periodic(state: AppState) {
                 }
                 Err(err) => tracing::error!(error = ?err, "auth cleanup failed"),
             }
+            if let Err(err) = crate::playback::events::maintain_partitions(&state.db).await {
+                tracing::error!(error = ?err, "playback event partition maintenance failed");
+            }
         }
     });
 }

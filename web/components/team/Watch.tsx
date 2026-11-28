@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Notice } from "@/components/auth/controls";
 import { describeFailure } from "@/components/auth/messages";
@@ -48,32 +48,50 @@ export function Watch({ video, title, onClose }: { video: string; title: string;
   }, [video, attempt]);
 
   const playing = state.phase === "playing" ? state.playback : null;
-  const over = (notice: string) => setState({ phase: "over", notice });
+  const over = useCallback((id: string, notice: string) => {
+    if (session.current !== id) return;
+    session.current = null;
+    void api.playback.stop(id);
+    setState({ phase: "over", notice });
+  }, []);
 
   useEffect(() => {
     const target = element.current;
     if (!playing || !target) return;
-    return attachPlaylist(target, playing.playlist_url, over);
-  }, [playing]);
+    return attachPlaylist(
+      target, playing.playlist_url, (notice) => over(playing.session_id, notice), playing.resume_from_seconds,
+    );
+  }, [playing, over]);
 
   // Still going, and where it is. The answer is also how it finds out it is over, and why.
   useEffect(() => {
     if (!playing) return;
+    let active = true;
+    let pending = false;
     const timer = setInterval(async () => {
-      const result = await api.playback.heartbeat(playing.session_id, Math.floor(element.current?.currentTime ?? 0));
-      if (result.ok) return;
-      if (result.error.status === 409) over(result.error.message);
-      else if (result.error.status === 404 || result.error.status === 403) over(ENDED);
+      if (pending || session.current !== playing.session_id) return;
+      pending = true;
+      try {
+        const result = await api.playback.heartbeat(playing.session_id, Math.floor(element.current?.currentTime ?? 0));
+        if (!active || result.ok) return;
+        if (result.error.status === 409) over(playing.session_id, result.error.message);
+        else if ([401, 403, 404].includes(result.error.status)) over(playing.session_id, ENDED);
+      } finally {
+        pending = false;
+      }
     }, playing.heartbeat_interval_seconds * 1000);
-    return () => clearInterval(timer);
-  }, [playing]);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [playing, over]);
 
   // A viewing has a length. When it is up the server stops giving keys, so say so rather than stall.
   useEffect(() => {
     if (!playing) return;
-    const timer = setTimeout(() => over(ENDED), Math.max(0, new Date(playing.expires_at).getTime() - Date.now()));
+    const timer = setTimeout(() => over(playing.session_id, ENDED), Math.max(0, new Date(playing.expires_at).getTime() - Date.now()));
     return () => clearTimeout(timer);
-  }, [playing]);
+  }, [playing, over]);
 
   return (
     <div className="w-full">

@@ -1,5 +1,5 @@
 use axum::body::Bytes;
-use axum::extract::rejection::BytesRejection;
+use axum::extract::rejection::{BytesRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post, put};
@@ -12,7 +12,7 @@ use crate::courses::dto::{
     ListCoursesQuery, UpdateCourseRequest, VersionRequest,
 };
 use crate::courses::service;
-use crate::error::ApiError;
+use crate::error::{ApiError, ErrorBody, FieldError};
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
@@ -62,11 +62,24 @@ async fn create(
     ))
 }
 
-async fn list(
+#[utoipa::path(
+    get, path = "/v1/courses", tag = "analytics", security(("session" = [])),
+    params(("cursor" = Option<String>, Query), ("limit" = Option<u32>, Query)),
+    responses((status = 200, description = "Creator's courses", body = CourseListEnvelope),
+              (status = 400, body = ErrorBody), (status = 401, body = ErrorBody),
+              (status = 403, body = ErrorBody), (status = 422, body = ErrorBody))
+)]
+pub(crate) async fn list(
     State(state): State<AppState>,
     user: AuthUser,
-    Query(query): Query<ListCoursesQuery>,
+    query: Result<Query<ListCoursesQuery>, QueryRejection>,
 ) -> Result<Json<CourseListEnvelope>, ApiError> {
+    let Query(query) = query.map_err(|_| {
+        ApiError::validation(vec![FieldError::new(
+            "query",
+            "Check the pagination parameters.",
+        )])
+    })?;
     let cursor = query
         .cursor
         .as_deref()
@@ -82,7 +95,13 @@ async fn list(
     }))
 }
 
-async fn show(
+#[utoipa::path(
+    get, path = "/v1/courses/{id}", tag = "analytics", security(("session" = [])),
+    params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Course details", body = CourseEnvelope),
+              (status = 401, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub(crate) async fn show(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<String>,

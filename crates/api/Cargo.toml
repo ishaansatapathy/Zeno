@@ -42,13 +42,13 @@ anyhow.workspace = true
 dotenvy.workspace = true
 image.workspace = true
 utoipa.workspace = true
+futures-util.workspace = true
 
 [dev-dependencies]
 jsonschema.workspace = true
 tower.workspace = true
 http-body-util.workspace = true
 reqwest.workspace = true
-futures-util.workspace = true
 zeno-worker = { path = "../worker" }
 zeno-keyserver = { path = "../keyserver" }
 tokio-util.workspace = true

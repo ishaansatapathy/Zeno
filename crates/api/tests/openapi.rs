@@ -57,6 +57,15 @@ fn the_committed_document_is_what_the_code_produces() {
 
 /// Where routers are declared, and where each is mounted.
 const ROUTERS: &[(&str, &[(&str, &str)])] = &[
+    ("crates/api/src/analytics/routes.rs", &[("router", "")]),
+    (
+        "crates/api/src/courses/routes.rs",
+        &[("router", "/v1/courses")],
+    ),
+    (
+        "crates/api/src/enrollments/routes.rs",
+        &[("course_router", "/v1/courses")],
+    ),
     ("crates/api/src/auth/routes.rs", &[("router", "/v1/auth")]),
     (
         "crates/api/src/recordings/routes.rs",
@@ -103,6 +112,13 @@ const ROUTERS: &[(&str, &[(&str, &str)])] = &[
 /// cannot be forgotten silently, and it can only shrink: a route here that is documented, or that
 /// no longer exists, fails the test below.
 const NOT_DESCRIBED_YET: &[&str] = &[
+    "post /v1/courses",
+    "patch /v1/courses/{id}",
+    "delete /v1/courses/{id}",
+    "post /v1/courses/{id}/publish",
+    "post /v1/courses/{id}/unpublish",
+    "post /v1/courses/{id}/enroll",
+    "post /v1/courses/{id}/grants",
     "put /v1/recordings/{id}/video",
     "get /v1/recordings/{id}/views",
     "post /v1/videos",
@@ -1517,7 +1533,7 @@ db_test! {
         use common::media::ready_video;
         let app = app(pool.clone());
         let contract = Contract::new();
-        let (start, beat, end) = ("/v1/videos/{id}/play", "/v1/play/{session}/heartbeat", "/v1/play/{session}");
+        let (start, beat, end, events) = ("/v1/videos/{id}/play", "/v1/play/{session}/heartbeat", "/v1/play/{session}", "/v1/play/{session}/events");
         let owner = signup_creator(&app, "owner@example.com").await;
         let stranger = signup_verified_as(&app, "stranger@example.com", "student").await;
         let nobody = uuid::Uuid::new_v4().to_string();
@@ -1536,6 +1552,7 @@ db_test! {
 
         // Signed out: every route says so.
         for (method, path, has_body) in contract.operations("/v1/videos/{id}/play").into_iter().chain(contract.operations("/v1/play")) {
+            if path == events { continue; }
             let res = call(&method, &path, &[("id", &video), ("session", &nobody)], None, has_body.then(|| json!({}))).await;
             assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{method} {path}: {:?}", res.body);
             contract.check(&method, &path, &res);
@@ -1546,6 +1563,14 @@ db_test! {
         assert_eq!(started.status, StatusCode::CREATED, "{:?}", started.body);
         contract.check("post", start, &started);
         let session = started.body["playback"]["session_id"].as_str().unwrap().to_owned();
+        let token = started.body["playback"]["playlist_url"].as_str().unwrap().split_once("?t=").unwrap().1;
+        let report = json!({"token": token, "events": [{"seq": 1, "kind": "play_start"}]});
+        let saved = call("post", events, &[("session", &session)], None, Some(report.clone())).await;
+        assert_eq!(saved.status, StatusCode::NO_CONTENT, "{:?}", saved.body);
+        contract.check("post", events, &saved);
+        let wrong_session = call("post", events, &[("session", &nobody)], None, Some(report.clone())).await;
+        assert_eq!(wrong_session.code(), "playback_denied");
+        contract.check("post", events, &wrong_session);
         let refused = call("post", start, &[("id", &video)], Some(&stranger), None).await;
         assert_eq!((refused.status, refused.code()), (StatusCode::FORBIDDEN, "playback_denied"));
         contract.check("post", start, &refused);
@@ -1617,6 +1642,15 @@ db_test! {
             }
         }
         contract.check("post", beat, &slow.expect("heartbeats run out"));
+        let mut slow = None;
+        for _ in 0..16 {
+            let res = call("post", events, &[("session", &session)], None, Some(report.clone())).await;
+            if res.status == StatusCode::TOO_MANY_REQUESTS {
+                slow = Some(res);
+                break;
+            }
+        }
+        contract.check("post", events, &slow.expect("telemetry runs out of budget"));
 
         for prefix in ["/v1/videos/{id}/play", "/v1/play"] {
             let unseen = contract.unseen(prefix);

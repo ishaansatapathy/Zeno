@@ -168,9 +168,9 @@ db_test! {
 }
 
 db_test! {
-    async fn unbuilt_endpoints_answer_501_and_unknown_ones_404(pool: PgPool) {
+    async fn analytics_requires_authentication_and_unknown_routes_return_404(pool: PgPool) {
         let app = app(pool.clone());
-        assert_eq!(app.get("/v1/analytics/courses/not-built").send().await.status, StatusCode::NOT_IMPLEMENTED);
+        assert_eq!(app.get("/v1/analytics/courses/unknown").send().await.status, StatusCode::UNAUTHORIZED);
         assert_eq!(app.get("/v1/nope").send().await.status, StatusCode::NOT_FOUND);
     }
 }

@@ -1,5 +1,6 @@
 //! Zeno HTTP API.
 
+pub mod analytics;
 pub mod auth;
 pub mod catalog;
 pub mod comments;
@@ -34,7 +35,6 @@ pub mod secret;
 pub mod security;
 pub mod shares;
 pub mod state;
-pub mod stubs;
 pub mod videos;
 pub mod views;
 pub mod webhooks;
@@ -127,7 +127,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(orders::routes::router())
         .merge(refunds::routes::router())
         .merge(webhooks::routes::router())
-        .merge(stubs::router())
+        .merge(analytics::routes::router())
         .layer(from_fn_with_state(
             state.clone(),
             security::require_same_origin,

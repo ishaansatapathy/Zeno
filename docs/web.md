@@ -147,10 +147,12 @@ ending it, recordings, watching one, a refused viewing, axe at desktop and phone
 A ready recording has a **Watch** button that opens a player under it (`components/team/Watch.tsx`): it starts a
 viewing, says it is still going every few seconds with where it is, and when the server says it is over (taken out
 of the workspace, removed, the recording deleted) it stops with the sentence the server gave and offers *Watch
-again*. Closing it ends the viewing. Playing HLS is `lib/hls.ts`, shared with the share page. The browser tests play
-the API's answers back (as the share player's do), so what they prove is the page's behaviour; that the server ends
-a viewing when the reason goes is proved in Rust (`tests/team_recordings.rs`), and no test yet has a real browser
-play a real team recording through to its end.
+again*. Closing it ends the viewing, and opening it again starts at the position returned by the API.
+The team and share players share HLS playback and batched measurements in `lib/hls.ts` and
+`lib/playback-events.ts`. The browser specs cover the player UI and the Rust suite covers entitlement
+changes. To exercise encrypted video in real Chrome as an invited team member, run
+`npm run check:playback -- --api-log <file> --team --seconds 24` against the local stack.
+This checks saved-position resume, a natural ending and accepted telemetry.
 
 **Settings** (`/settings`, behind sign-in; the person's name in the bar leads to it): how much storage is used
 (a meter with its numbers in words for a screen reader, any use at all showing as at least 1%, the way out
@@ -216,3 +218,13 @@ API and the edge for 15 seconds); a `404` or `410` turns the page into the close
   student's message, and axe-core on the library in every state a row can be in. Signing up is limited
   to ten a hour from one address, so tests that only need somebody signed in share one account
   (`sharedAccount` in `e2e/helpers.ts`); the library tests empty its library before each test.
+## Creator course analytics
+
+`/courses` lists the signed-in creator's courses. Each dashboard pairs a selectable IST date
+range with net revenue, enrollments, watch time and unique viewers. The lazy-loaded daily charts
+and 100-bucket retention curve have expandable data tables for keyboard and screen-reader users.
+
+The paginated student roster searches by name, email or phone and refreshes active-device counts
+every 30 seconds while visible. The watching filter shows enrolled viewers with active streams.
+CSV export uses the current filters across all pages. Creators can end a student's course
+streams, extend finite access through the selected IST day, or revoke access after confirmation.
