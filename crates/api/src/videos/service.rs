@@ -352,7 +352,7 @@ pub async fn part_url(
     let end = (u64::from(number) - 1)
         .saturating_mul(part_size)
         .saturating_add(size);
-    quota::check_part(
+    quota::reserve_part(
         state,
         user.id,
         video.id,
@@ -552,6 +552,15 @@ pub async fn complete(
     }
 
     let mut tx = state.db.begin().await?;
+    if video.streaming {
+        quota::lock_account(&mut tx, video.owner_id).await?;
+        if let Some(current) = repo::find(&mut *tx, id).await? {
+            if matches!(current.status, VideoStatus::Processing | VideoStatus::Ready) {
+                return Ok(current);
+            }
+        }
+        quota::ensure_final_size(&mut tx, state, video.owner_id, id, size as i64).await?;
+    }
     let updated = repo::mark_processing(&mut *tx, id, size as i64).await?;
     if updated.is_some() {
         jobs::enqueue(&mut *tx, "transcode", &json!({ "video_id": id })).await?;
@@ -597,19 +606,37 @@ async fn already_completed_or(
 
 pub async fn abort(state: &AppState, user: &AuthUser, id: Uuid) -> Result<(), ApiError> {
     let video = load_owned(state, user, id).await?;
-    let (Some(upload_id), VideoStatus::Uploading) = (video.upload_id.clone(), video.status) else {
+    if !discard_upload(state, &video).await? {
         return Err(conflict(
             "not_abortable",
             "Only an unfinished upload can be cancelled.",
         ));
-    };
+    }
+    Ok(())
+}
+
+async fn discard_upload(state: &AppState, video: &VideoRow) -> Result<bool, ApiError> {
+    let mut tx = state.db.begin().await?;
+    // Reserve the row for cancellation before touching storage. If completion won the row,
+    // this request must leave the published source alone.
+    if !repo::delete_uploading(&mut *tx, video.id).await? {
+        return Ok(false);
+    }
+    if let Some(upload_id) = &video.upload_id {
+        state
+            .store
+            .abort_multipart(&video.source_key, upload_id)
+            .await
+            .map_err(storage_error)?;
+    }
+    // A request may have assembled the object before the database could queue processing.
     state
         .store
-        .abort_multipart(&video.source_key, &upload_id)
+        .delete(&video.source_key)
         .await
         .map_err(storage_error)?;
-    repo::delete_uploading(&state.db, id).await?;
-    Ok(())
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Deleting an unfinished upload cancels it; anything else is marked deleted at once (so it
@@ -673,18 +700,12 @@ pub async fn abandon_stale_uploads(state: &AppState) -> Result<usize, ApiError> 
     let stale = repo::stale_uploads(&state.db, STALE_UPLOAD_HOURS, 50).await?;
     let mut cleaned = 0;
     for video in stale {
-        if let Some(upload_id) = &video.upload_id {
-            if let Err(err) = state
-                .store
-                .abort_multipart(&video.source_key, upload_id)
-                .await
-            {
+        match discard_upload(state, &video).await {
+            Ok(true) => cleaned += 1,
+            Ok(false) => {}
+            Err(err) => {
                 tracing::error!(error = ?err, video_id = %video.id, "could not abort stale upload");
-                continue;
             }
-        }
-        if repo::delete_uploading(&state.db, video.id).await? {
-            cleaned += 1;
         }
     }
     Ok(cleaned)

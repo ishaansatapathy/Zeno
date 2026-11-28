@@ -200,6 +200,54 @@ db_test! {
 }
 
 db_test! {
+    async fn parallel_recordings_reserve_once_and_release_when_aborted(pool: PgPool) {
+        let app = with_quota(pool, 9 * MIB);
+        let owner = signup_creator(&app, "parallel@quota.in").await;
+        let first = start_recording(&app, &owner).await;
+        let second = start_recording(&app, &owner).await;
+        let a = first.body["video"]["id"].as_str().unwrap();
+        let b = second.body["video"]["id"].as_str().unwrap();
+        let (one, two) = tokio::join!(
+            ask_part(&app, &owner, a, 1, PART, false),
+            ask_part(&app, &owner, b, 1, PART, false),
+        );
+        let (winner, loser, refusal) = if one.status == StatusCode::OK { (a, b, two) } else { (b, a, one) };
+        assert_eq!(refusal.code(), "storage_quota_exceeded");
+        assert_eq!(storage(&app, &owner).await["used_bytes"], PART);
+        assert_eq!(ask_part(&app, &owner, winner, 1, PART, false).await.status, StatusCode::OK);
+        assert_eq!(storage(&app, &owner).await["used_bytes"], PART);
+        let stopped = app.post(&format!("/v1/videos/{winner}/abort")).jar(&owner).send().await;
+        assert_eq!(stopped.status, StatusCode::NO_CONTENT, "{:?}", stopped.body);
+        assert_eq!(storage(&app, &owner).await["used_bytes"], 0);
+        assert_eq!(ask_part(&app, &owner, loser, 1, PART, false).await.status, StatusCode::OK);
+    }
+}
+
+db_test! {
+    async fn finalization_checks_current_quota_and_cancel_cleans_assembled_bytes(pool: PgPool) {
+        let app = with_quota(pool.clone(), 9 * MIB);
+        let owner = signup_creator(&app, "lowered@quota.in").await;
+        let started = start_recording(&app, &owner).await;
+        let id = started.body["video"]["id"].as_str().unwrap();
+        let part = ask_part(&app, &owner, id, 1, PART, true).await;
+        let url = part.body["part"]["url"].as_str().unwrap();
+        assert!(browser_put(url, vec![0; PART]).await.is_success());
+        sqlx::query("update users set storage_quota_bytes = 0 where email = 'lowered@quota.in'")
+            .execute(&pool).await.unwrap();
+        let rejected = app.post(&format!("/v1/videos/{id}/complete")).jar(&owner)
+            .json(json!({"size_bytes": PART})).send().await;
+        assert_eq!(rejected.code(), "storage_quota_exceeded");
+        let jobs: i64 = sqlx::query_scalar("select count(*) from jobs where payload->>'video_id' = $1")
+            .bind(id).fetch_one(&pool).await.unwrap();
+        assert_eq!(jobs, 0);
+        let cancel = app.post(&format!("/v1/videos/{id}/abort")).jar(&owner).send().await;
+        assert_eq!(cancel.status, StatusCode::NO_CONTENT, "{:?}", cancel.body);
+        assert_eq!(app.state.store.head(&format!("uploads/{id}/source")).await.unwrap(), None);
+        assert_eq!(storage(&app, &owner).await["used_bytes"], 0);
+    }
+}
+
+db_test! {
     async fn a_recording_cannot_start_when_there_is_no_room_at_all(pool: PgPool) {
         let app = with_quota(pool.clone(), 0);
         let asha = signup_creator(&app, "asha@quota.in").await;

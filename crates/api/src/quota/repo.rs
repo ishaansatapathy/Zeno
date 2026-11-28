@@ -24,7 +24,7 @@ pub async fn usage<'e>(
 ) -> Result<Option<Usage>, sqlx::Error> {
     sqlx::query_as(
         "select coalesce(u.storage_quota_bytes, $2) as quota_bytes, \
-                coalesce(sum(v.size_bytes), 0)::bigint as used_bytes, \
+                coalesce(sum(greatest(v.size_bytes, v.upload_reserved_bytes)), 0)::bigint as used_bytes, \
                 count(v.id) as videos \
          from users u \
          left join videos v on v.owner_id = u.id and v.deleted_at is null \

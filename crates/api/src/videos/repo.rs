@@ -96,8 +96,8 @@ pub async fn mark_processing<'e>(
 ) -> Result<Option<VideoRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "update videos set status = 'processing', uploaded_at = now(), upload_id = null, updated_at = now(), \
-                size_bytes = $2 \
-         where id = $1 and status = 'uploading' returning {COLUMNS}"
+                size_bytes = $2, upload_reserved_bytes = 0 \
+         where id = $1 and status = 'uploading' and deleted_at is null returning {COLUMNS}"
     ))
     .bind(id)
     .bind(size_bytes)

@@ -95,22 +95,62 @@ pub async fn insert_within_room(
     Ok(row)
 }
 
-/// A recording that is still being made asks for one more part: that part must still fit, counting everything
-/// the recording is already known to hold (the parts before it) and everything else the person keeps. Checked as
-/// the parts come, so the recorder is told while it still has the recording on its own disk. Several recordings at
-/// once can each fit and together overshoot by a part or two: they are not serialised, which a part a second
-/// could not afford.
-pub async fn check_part(
+/// Reserve the signed part's end offset under the same account lock as upload creation.
+pub async fn reserve_part(
     state: &AppState,
     user_id: Uuid,
     video_id: Uuid,
     end_offset: i64,
 ) -> Result<(), ApiError> {
-    let usage = repo::usage(&state.db, user_id, default_quota(state), Some(video_id))
+    let mut tx = state.db.begin().await?;
+    lock_account(&mut tx, user_id).await?;
+    let current: Option<i64> = sqlx::query_scalar(
+        "select upload_reserved_bytes from videos where id=$1 and owner_id=$2 and streaming \
+         and status='uploading' and deleted_at is null for update",
+    )
+    .bind(video_id)
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let current = current.ok_or_else(|| ApiError::Http {
+        status: StatusCode::CONFLICT,
+        code: "not_streaming",
+        message: "This recording is no longer accepting parts.".into(),
+    })?;
+    if end_offset > current {
+        ensure_final_size(&mut tx, state, user_id, video_id, end_offset).await?;
+        sqlx::query("update videos set upload_reserved_bytes=$2 where id=$1")
+            .bind(video_id)
+            .bind(end_offset)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn lock_account(db: &mut sqlx::PgConnection, user_id: Uuid) -> Result<(), ApiError> {
+    if !repo::lock(db, user_id).await? {
+        return Err(ApiError::unauthorized(
+            "unauthenticated",
+            "Sign in to continue.",
+        ));
+    }
+    Ok(())
+}
+
+pub async fn ensure_final_size(
+    db: &mut sqlx::PgConnection,
+    state: &AppState,
+    user_id: Uuid,
+    video_id: Uuid,
+    size: i64,
+) -> Result<(), ApiError> {
+    let usage = repo::usage(db, user_id, default_quota(state), Some(video_id))
         .await?
         .ok_or_else(|| ApiError::unauthorized("unauthenticated", "Sign in to continue."))?;
-    if usage.used_bytes.saturating_add(end_offset) > usage.quota_bytes {
-        return Err(exceeded(&usage, end_offset));
+    if usage.used_bytes.saturating_add(size) > usage.quota_bytes {
+        return Err(exceeded(&usage, size));
     }
     Ok(())
 }
