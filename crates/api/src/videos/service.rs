@@ -647,22 +647,32 @@ pub async fn delete(state: &AppState, user: &AuthUser, id: Uuid) -> Result<(), A
         return abort(state, user, id).await;
     }
     let mut tx = state.db.begin().await?;
-    if !repo::soft_delete(&mut *tx, id).await? {
+    if !take_down(&mut tx, id).await? {
         return Err(not_found());
     }
-    repo::invalidate_courses_for_video(&mut tx, id).await?;
-    crate::recordings::repo::soft_delete_for_video(&mut *tx, id).await?;
-    crate::playback::repo::end_all_for_video(&mut *tx, id, "video_deleted").await?;
     tx.commit().await?;
     Ok(())
+}
+
+pub(crate) async fn take_down(db: &mut sqlx::PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
+    if !repo::soft_delete(&mut *db, id).await? {
+        return Ok(false);
+    }
+    repo::invalidate_courses_for_video(db, id).await?;
+    crate::recordings::repo::soft_delete_for_video(&mut *db, id).await?;
+    crate::playback::repo::end_all_for_video(&mut *db, id, "video_deleted").await?;
+    Ok(true)
 }
 
 /// Removes storage for deleted videos. Unreferenced rows are deleted; rows used by lesson history
 /// remain as completed tombstones. A live transcode job delays either finalisation path.
 pub async fn purge_deleted(state: &AppState) -> Result<usize, ApiError> {
     let mut purged = 0;
-    for (id, source_key) in repo::purgeable(&state.db, 50).await? {
+    for (id, source_key, upload_id) in repo::purgeable(&state.db, 50).await? {
         let removed = async {
+            if let Some(upload_id) = upload_id {
+                state.store.abort_multipart(&source_key, &upload_id).await?;
+            }
             state.store.delete_prefix(&format!("videos/{id}/")).await?;
             state.store.delete(&source_key).await
         }
@@ -683,12 +693,17 @@ pub async fn purge_deleted(state: &AppState) -> Result<usize, ApiError> {
 pub async fn purge_old_sources(state: &AppState) -> Result<usize, ApiError> {
     let days = i32::try_from(state.config.source_retention_days).unwrap_or(i32::MAX);
     let mut purged = 0;
-    for (id, source_key) in repo::sources_past_retention(&state.db, days, 50).await? {
+    for (id, _) in repo::sources_past_retention(&state.db, days, 50).await? {
+        let mut tx = state.db.begin().await?;
+        let Some(source_key) = repo::lock_expired_source(&mut tx, id, days).await? else {
+            continue;
+        };
         if let Err(err) = state.store.delete(&source_key).await {
             tracing::error!(error = ?err, video_id = %id, "could not remove an old source upload");
             continue;
         }
-        repo::mark_source_purged(&state.db, id).await?;
+        repo::mark_source_purged(&mut *tx, id).await?;
+        tx.commit().await?;
         purged += 1;
     }
     Ok(purged)

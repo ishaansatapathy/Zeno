@@ -66,9 +66,9 @@ pub async fn course<'e>(
     course_id: Uuid,
 ) -> Result<Option<CourseForCheckout>, sqlx::Error> {
     sqlx::query_as(
-        "select id, creator_id, title, slug, price_paise, currency, status, refund_window_days, \
-                deleted_at is not null as deleted \
-         from courses where id = $1",
+        "select c.id, c.creator_id, c.title, c.slug, c.price_paise, c.currency, c.status, c.refund_window_days, \
+                (c.deleted_at is not null or u.suspended_at is not null) as deleted \
+         from courses c join users u on u.id=c.creator_id where c.id = $1",
     )
     .bind(course_id)
     .fetch_optional(db)

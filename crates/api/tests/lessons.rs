@@ -422,7 +422,7 @@ db_test! {
         ).bind(replacement).fetch_one(&pool).await.unwrap();
         assert_eq!(retained, (1, true), "lesson history retains a completed video tombstone");
         assert!(!zeno_api::videos::repo::purgeable(&pool, 50).await.unwrap()
-            .iter().any(|(id, _)| *id == replacement));
+            .iter().any(|(id, _, _)| *id == replacement));
     }
 }
 

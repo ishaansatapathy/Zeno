@@ -100,17 +100,29 @@ async fn send_verification(state: &AppState, user: &UserRow) -> Result<(), ApiEr
     let Some(to) = &user.email else {
         return Ok(());
     };
-    let raw = issue_token(
-        state,
-        user.id,
-        TokenPurpose::EmailVerification,
-        Duration::hours(VERIFY_TTL_HOURS),
-    )
-    .await?;
-    outbox::enqueue(
-        state,
+    let mut tx = state.db.begin().await?;
+    queue_verification(&mut tx, state, user.id, to).await?;
+    tx.commit().await?;
+    outbox::kick(state);
+    Ok(())
+}
+
+pub(crate) async fn queue_verification(
+    tx: &mut sqlx::PgConnection,
+    state: &AppState,
+    user: Uuid,
+    to: &str,
+) -> Result<(), ApiError> {
+    let ttl = Duration::hours(VERIFY_TTL_HOURS);
+    let raw = tokens::generate_opaque_token();
+    let hash = tokens::hash_opaque_token(&raw);
+    let purpose = TokenPurpose::EmailVerification;
+    repo::invalidate_auth_tokens(&mut *tx, user, purpose).await?;
+    repo::insert_auth_token(&mut *tx, user, purpose, &hash, Utc::now() + ttl).await?;
+    outbox::enqueue_in(
+        tx,
         emails::verification(to, &link(state, "verify-email", &raw)),
-        Duration::hours(VERIFY_TTL_HOURS),
+        ttl,
     )
     .await?;
     Ok(())
@@ -265,8 +277,10 @@ pub async fn login(
     }
 
     limits::clear_login_failures(&*state.counters, &email, ctx.ip).await;
-    audit::record(state, Event::new(Kind::LoginSucceeded, ctx).user(user.id));
-    start_session(state, user, ctx).await
+    let user_id = user.id;
+    let session = start_session(state, user, ctx).await?;
+    audit::record(state, Event::new(Kind::LoginSucceeded, ctx).user(user_id));
+    Ok(session)
 }
 
 async fn start_session(
@@ -284,8 +298,15 @@ async fn start_session(
         .map(|ua| ua.chars().take(MAX_USER_AGENT_CHARS).collect());
 
     let family_id = Uuid::new_v4();
+    let mut tx = state.db.begin().await?;
+    if !repo::lock_active_user(&mut tx, user.id).await? {
+        return Err(ApiError::forbidden(
+            "account_restricted",
+            "This account is restricted.",
+        ));
+    }
     let session_id = repo::insert_session(
-        &state.db,
+        &mut *tx,
         &NewSession {
             user_id: user.id,
             family_id,
@@ -297,6 +318,7 @@ async fn start_session(
         },
     )
     .await?;
+    tx.commit().await?;
 
     issue_tokens(
         state,
@@ -386,6 +408,18 @@ pub async fn refresh(
         .map(|ua| ua.chars().take(MAX_USER_AGENT_CHARS).collect());
 
     let mut tx = state.db.begin().await?;
+    if !repo::lock_active_user(&mut tx, session.user_id).await?
+        || repo::session_role(
+            &mut *tx,
+            session.user_id,
+            session.id,
+            Some(session.family_id),
+        )
+        .await?
+        .is_none()
+    {
+        return Err(RefreshFailure::Dead);
+    }
     if !repo::mark_session_rotated(&mut *tx, session.id).await? {
         return Err(RefreshFailure::Conflict);
     }

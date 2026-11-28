@@ -140,6 +140,16 @@ async fn start_with_video(
 
     let mut tx = state.db.begin().await?;
     repo::lock_user(&mut tx, user.id).await?;
+    if !crate::auth::repo::lock_active_user(&mut tx, user.id).await?
+        || crate::auth::repo::session_role(&mut *tx, user.id, user.session_id, None)
+            .await?
+            .is_none()
+    {
+        return Err(ApiError::unauthorized(
+            "unauthenticated",
+            "Sign in to continue.",
+        ));
+    }
     repo::end_stale(&mut tx, user.id, IDLE_AFTER_SECS).await?;
     if repo::count_open(&mut tx, user.id).await? >= limit {
         // Keep the stale sessions ended even though this start is refused.

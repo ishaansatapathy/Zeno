@@ -131,6 +131,8 @@ enum Class {
     Buyer,
     /// Admins only: everyone else, creators included, is refused.
     AdminOnly,
+    /// Staff lookup of a resource deliberately absent from the fixture.
+    AdminMissing,
     /// A server-to-server call authorised by a signature, not by who is signed in: every caller
     /// here, whatever they hold, is refused without one.
     Webhook,
@@ -193,6 +195,9 @@ fn expect(class: Class, actor: Actor) -> Out {
         (Class::AdminOnly, Anonymous) => Out::Unauthorized,
         (Class::AdminOnly, Admin) => Out::Allowed,
         (Class::AdminOnly, _) => Out::Forbidden,
+        (Class::AdminMissing, Anonymous) => Out::Unauthorized,
+        (Class::AdminMissing, Admin) => Out::Hidden,
+        (Class::AdminMissing, _) => Out::Forbidden,
         (Class::Webhook, _) => Out::Unauthorized,
         (Class::CourseAnalytics, Anonymous) => Out::Unauthorized,
         (Class::CourseAnalytics, Student | Outsider | Admin) => Out::Forbidden,
@@ -600,6 +605,7 @@ fn fill(path: &str, world: &World) -> String {
         .replace("{order}", &world.order.to_string())
         .replace("{coupon}", &world.coupon.to_string())
         .replace("{payout}", &world.payout.to_string())
+        .replace("{flag}", "matrix_flag")
         .replace("{slug}", &world.slug)
         .replace("{handle}", world.handle)
         .replace("{file}", "144p.m3u8")
@@ -673,6 +679,15 @@ fn rows() -> Vec<Row> {
         row(post.clone(), "/v1/me/payouts", Creator).json(|_, _| json!({"amount_paise": 999_999_999})),
         row(post.clone(), "/v1/me/payouts/{payout}/cancel", OwnerOnly).json(|_, _| json!({})),
         row(get.clone(), "/v1/admin/payouts", AdminOnly),
+        row(get.clone(), "/v1/admin/users", AdminOnly),
+        row(get.clone(), "/v1/admin/users/{student}", AdminOnly),
+        row(get.clone(), "/v1/admin/account-views/{student}", AdminMissing),
+        row(post.clone(), "/v1/admin/account-views/{student}/close", AdminOnly),
+        row(get.clone(), "/v1/admin/operations?section=orders", AdminOnly),
+        row(get.clone(), "/v1/admin/orders/{order}", AdminOnly),
+        row(post.clone(), "/v1/admin/orders/{order}/payload", AdminMissing).json(|w, _| json!({"source":"payment","event_id":w.video,"reason":"matrix"})),
+        row(post.clone(), "/v1/admin/jobs/{video}/retry", AdminMissing).json(|_, _| json!({"reason":"matrix"})),
+        row(patch.clone(), "/v1/admin/flags/{flag}", AdminOnly).json(|_, _| json!({"enabled":true,"reason":"matrix"})),
         row(post.clone(), "/v1/admin/payouts/{payout}/pay", AdminOnly).json(|_, _| json!({"method": "upi", "reference": "UTR123456"})),
         row(post.clone(), "/v1/admin/payouts/{payout}/cancel", AdminOnly).json(|_, _| json!({"reason": "matrix probe"})),
         row(get.clone(), "/v1/admin/ledger/integrity", AdminOnly),
@@ -767,9 +782,12 @@ fn rows() -> Vec<Row> {
         row(get.clone(), "/v1/play/{session}/{file}", TokenRefused).token(Token::Missing),
         // The provider's webhook: refused for everyone, whoever they are signed in as, without a valid signature
         row(post.clone(), "/v1/webhooks/razorpay", Webhook).json(|_, _| json!({"event": "payment.captured"})),
-        // Planned, not built
+        // Analytics
         row(get.clone(), "/v1/analytics/courses/{course}", CourseAnalytics),
         row(get.clone(), "/v1/admin/analytics/playback", AdminOnly),
+        // These mutate the shared fixture's media and authentication state.
+        row(post.clone(), "/v1/admin/videos/{video}/takedown", AdminOnly).json(|_, _| json!({"reason":"matrix"})),
+        row(post.clone(), "/v1/admin/users/{student}/action", AdminOnly).json(|_, _| json!({"action":"force_sign_out","reason":"matrix"})),
     ]
 }
 

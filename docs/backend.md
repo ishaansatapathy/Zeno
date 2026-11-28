@@ -828,3 +828,27 @@ course's lessons, including when courses share a video. The CSV uses a consisten
 and escapes spreadsheet formula prefixes.
 
 Phone OTP sign-in, 2FA, Google sign-in, CAPTCHA and a production mail transport are planned.
+
+## Admin console
+
+The console API lives under `/v1/admin`. Admins can manage account restrictions, sign-outs,
+verification, video takedowns, failed transcodes and feature flags. Support can search accounts
+and inspect operational summaries. Signup accepts only student and creator roles. Provision
+staff roles through a controlled operator process. **Mandatory staff 2FA is a production launch
+blocker.** The API also requires a production mail transport before launch.
+
+Account restrictions revoke refresh credentials and end playback in one transaction. Signed API
+requests confirm the current account role and session in Postgres. The Redis marker rejects a
+revoked family quickly. Restriction hides the creator's courses from fresh catalogue results and
+blocks new checkout and free enrollment. Restoring an account leaves old sessions revoked.
+
+A read-only account view is scoped to the operator's login family and expires after ten minutes.
+It presents a masked account summary and bounded course and enrollment information under the
+operator's own authenticated identity. Opening and closing are audited. Staff cannot use the
+account management actions on staff accounts.
+
+Admin-only actions require a reason. The append-only audit table records the actor, action,
+target and reason. Orders open with payment and webhook summaries. Revealing a specific raw
+payload is an audited administrator action. Webhook review lists events marked for review.
+Retrying an eligible failed transcode enqueues a new job and preserves the history of the failed
+attempt.

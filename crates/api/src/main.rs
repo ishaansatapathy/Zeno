@@ -32,7 +32,7 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     if config.core.env.is_production() {
-        bail!("no production mail transport is configured yet; refusing to start in production");
+        bail!("production requires a mail transport and mandatory second-factor authentication for staff");
     }
 
     if config.payments.uses_test_keys() && config.core.env.is_production() {

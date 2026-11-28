@@ -59,7 +59,7 @@ const CARD_FROM: &str = "from courses c \
         from lessons l join videos v on v.id = l.video_id \
         where l.course_id = c.id and l.deleted_at is null \
     ) s on true \
-    where c.status = 'published' and c.deleted_at is null";
+    where c.status = 'published' and c.deleted_at is null and u.suspended_at is null";
 
 pub async fn find_by_slug<'e>(
     db: impl PgExecutor<'e>,

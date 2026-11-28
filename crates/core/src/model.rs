@@ -13,6 +13,7 @@ pub enum Role {
     Student,
     Creator,
     Admin,
+    Support,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

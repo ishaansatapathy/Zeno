@@ -14,6 +14,40 @@ pub struct UserRow {
     pub email_verified_at: Option<DateTime<Utc>>,
 }
 
+/// Read the current role and deny revoked sessions even when Redis is unavailable.
+pub async fn session_role(
+    db: impl PgExecutor<'_>,
+    user: Uuid,
+    session: Uuid,
+    family: Option<Uuid>,
+) -> Result<Option<Role>, sqlx::Error> {
+    sqlx::query_scalar(
+        "select u.role from users u join sessions s on s.user_id=u.id
+         where u.id=$1 and s.id=$2 and ($3::uuid is null or s.family_id=$3)
+           and u.suspended_at is null and s.revoked_at is null
+           and s.expires_at>now() and s.absolute_expires_at>now()",
+    )
+    .bind(user)
+    .bind(session)
+    .bind(family)
+    .fetch_optional(db)
+    .await
+}
+
+/// Serialize issuance and rotation with moderation and force sign-out.
+pub async fn lock_active_user(
+    db: &mut sqlx::PgConnection,
+    user: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let row: Option<Uuid> = sqlx::query_scalar(
+        "select id from users where id=$1 and suspended_at is null for no key update",
+    )
+    .bind(user)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.is_some())
+}
+
 pub async fn update_name<'e>(
     db: impl PgExecutor<'e>,
     id: Uuid,

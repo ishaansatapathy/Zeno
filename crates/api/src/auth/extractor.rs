@@ -59,9 +59,13 @@ impl FromRequestParts<AppState> for AuthUser {
         if revocation::is_revoked(&*state.counters, claims.fid).await {
             return Err(unauthenticated());
         }
+        let role =
+            crate::auth::repo::session_role(&state.db, claims.sub, claims.sid, Some(claims.fid))
+                .await?
+                .ok_or_else(unauthenticated)?;
         Ok(AuthUser {
             id: claims.sub,
-            role: claims.role,
+            role,
             session_id: claims.sid,
         })
     }

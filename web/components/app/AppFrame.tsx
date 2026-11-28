@@ -53,6 +53,12 @@ export function AppFrame({ children }: { children: ReactNode }) {
           <Mark />
         </Link>
         <div className="ml-auto flex items-stretch">
+          {(user.role === "admin" || user.role === "support") && (
+            <Link href="/admin" aria-current={pathname === "/admin" ? "page" : undefined}
+              className="caps fillup flex items-center border-l border-line px-1.5 text-paper/80 min-[360px]:px-2.5 sm:px-5">
+              Admin
+            </Link>
+          )}
           {user.role === "creator" && (
             <Link
               href="/courses"

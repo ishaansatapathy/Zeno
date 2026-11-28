@@ -163,6 +163,30 @@ export function createApi(options: ClientOptions = {}) {
       storage: () => call(() => client.GET("/v1/me/storage")),
     },
     /** Teams: who is in one, what each may do, and the invitations that bring people in. */
+    admin: {
+      directory: (query: { q?: string; cursor?: string } = {}) =>
+        call(() => client.GET("/v1/admin/users", { params: { query } })),
+      user: (id: string) =>
+        call(() => client.GET("/v1/admin/users/{id}", { params: { path: { id } } })),
+      action: (id: string, body: Schemas["AccountActionRequest"]) =>
+        call(() => client.POST("/v1/admin/users/{id}/action", { params: { path: { id } }, body })),
+      view: (id: string) =>
+        call(() => client.GET("/v1/admin/account-views/{id}", { params: { path: { id } } })),
+      closeView: (id: string) =>
+        call(() => client.POST("/v1/admin/account-views/{id}/close", { params: { path: { id } } })),
+      operations: (section: Schemas["ConsoleSection"], offset: number) =>
+        call(() => client.GET("/v1/admin/operations", { params: { query: { section, offset } } })),
+      order: (id: string) =>
+        call(() => client.GET("/v1/admin/orders/{id}", { params: { path: { id } } })),
+      payload: (id: string, body: Schemas["PayloadRequest"]) =>
+        call(() => client.POST("/v1/admin/orders/{id}/payload", { params: { path: { id } }, body })),
+      takeDown: (id: string, reason: string) =>
+        call(() => client.POST("/v1/admin/videos/{id}/takedown", { params: { path: { id } }, body: { reason } })),
+      retry: (id: string, reason: string) =>
+        call(() => client.POST("/v1/admin/jobs/{id}/retry", { params: { path: { id } }, body: { reason } })),
+      flag: (key: string, enabled: boolean, reason: string) =>
+        call(() => client.PATCH("/v1/admin/flags/{key}", { params: { path: { key } }, body: { enabled, reason } })),
+    },
     courses: {
       list: (cursor?: string) => call(() => client.GET("/v1/courses", { params: { query: { cursor } } })),
       get: (id: string) => call(() => client.GET("/v1/courses/{id}", { params: { path: { id } } })),

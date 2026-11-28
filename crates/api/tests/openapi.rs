@@ -57,6 +57,7 @@ fn the_committed_document_is_what_the_code_produces() {
 
 /// Where routers are declared, and where each is mounted.
 const ROUTERS: &[(&str, &[(&str, &str)])] = &[
+    ("crates/api/src/admin/routes.rs", &[("router", "")]),
     ("crates/api/src/analytics/routes.rs", &[("router", "")]),
     (
         "crates/api/src/courses/routes.rs",
@@ -238,8 +239,9 @@ fn secrets_are_marked_as_passwords_and_the_role_is_an_enum() {
     );
     assert_eq!(
         schemas["Role"]["enum"],
-        json!(["student", "creator", "admin"])
+        json!(["student", "creator", "admin", "support"])
     );
+    assert_eq!(schemas["SignupRole"]["enum"], json!(["student", "creator"]));
     assert_eq!(
         doc["components"]["securitySchemes"]["session"]["in"],
         "cookie"

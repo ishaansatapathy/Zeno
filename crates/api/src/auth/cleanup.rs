@@ -52,6 +52,12 @@ pub fn spawn_periodic(state: AppState) {
             if let Err(err) = crate::playback::events::maintain_partitions(&state.db).await {
                 tracing::error!(error = ?err, "playback event partition maintenance failed");
             }
+            if let Err(err) = sqlx::query("delete from admin_account_views where expires_at<=now()")
+                .execute(&state.db)
+                .await
+            {
+                tracing::error!(error = ?err, "expired admin account view cleanup failed");
+            }
         }
     });
 }

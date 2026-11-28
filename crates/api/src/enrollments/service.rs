@@ -44,7 +44,12 @@ pub async fn enroll_free(
     let course = repo::lock_course(&mut tx, course_id)
         .await?
         .ok_or_else(|| not_found("Course"))?;
-    if course.status != CourseStatus::Published {
+    let creator_active: bool =
+        sqlx::query_scalar("select suspended_at is null from users where id=$1")
+            .bind(course.creator_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if course.status != CourseStatus::Published || !creator_active {
         return Err(ApiError::Http {
             status: StatusCode::CONFLICT,
             code: "course_unavailable",

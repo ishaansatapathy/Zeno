@@ -191,9 +191,9 @@ pub async fn invalidate_courses_for_video(
 pub async fn purgeable<'e>(
     db: impl PgExecutor<'e>,
     limit: i64,
-) -> Result<Vec<(Uuid, String)>, sqlx::Error> {
+) -> Result<Vec<(Uuid, String, Option<String>)>, sqlx::Error> {
     sqlx::query_as(
-        "select v.id, v.source_key from videos v \
+        "select v.id, v.source_key, v.upload_id from videos v \
          where v.deleted_at is not null \
            and v.storage_purged_at is null \
            and not exists ( \
@@ -256,6 +256,25 @@ pub async fn sources_past_retention<'e>(
     .bind(retention_days)
     .bind(limit)
     .fetch_all(db)
+    .await
+}
+
+/// Recheck the candidate under the same row lock taken by a transcode retry.
+pub async fn lock_expired_source(
+    db: &mut sqlx::PgConnection,
+    id: Uuid,
+    retention_days: i32,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "select source_key from videos
+         where id=$1 and source_purged_at is null and deleted_at is null
+           and status in ('ready','failed')
+           and coalesce(ready_at,updated_at)<now()-make_interval(days=>$2)
+         for no key update",
+    )
+    .bind(id)
+    .bind(retention_days)
+    .fetch_optional(db)
     .await
 }
 

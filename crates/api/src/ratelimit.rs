@@ -214,6 +214,16 @@ pub mod policies {
         rule: Rule::per_minute(3),
         fail: Fail::Closed,
     };
+    pub const ADMIN_READ: Policy = Policy {
+        name: "admin_read",
+        rule: Rule::per_minute(60),
+        fail: Fail::Closed,
+    };
+    pub const ADMIN_WRITE: Policy = Policy {
+        name: "admin_write",
+        rule: Rule::per_minute(15),
+        fail: Fail::Closed,
+    };
 
     /// Looking at one's workspaces, their people and their invitations, per account.
     pub const WORKSPACE_READ: Policy = Policy {

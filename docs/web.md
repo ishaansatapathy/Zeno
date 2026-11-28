@@ -228,3 +228,11 @@ The paginated student roster searches by name, email or phone and refreshes acti
 every 30 seconds while visible. The watching filter shows enrolled viewers with active streams.
 CSV export uses the current filters across all pages. Creators can end a student's course
 streams, extend finite access through the selected IST day, or revoke access after confirmation.
+
+## Admin console
+
+Staff open `/admin` to search accounts and view order, webhook, job, live session, video and
+flag records. Admins get mutation controls and the audit log. A native confirmation dialog
+collects the reason for each action. The time-limited account view shows a visible read-only
+banner and exits explicitly. Raw provider payloads require a separate confirmation and are
+rendered as plain text.
