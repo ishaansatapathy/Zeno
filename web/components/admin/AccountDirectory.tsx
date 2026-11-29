@@ -132,6 +132,7 @@ function AccountDetails({ account }: { account: Schemas["AdminAccount"] }) {
       <div><dt className="text-mute">Courses owned</dt><dd>{count(account.courses)}</dd></div>
       <div><dt className="text-mute">Active enrollments</dt><dd>{count(account.enrollments)}</dd></div>
       <div><dt className="text-mute">Signed-in devices</dt><dd>{count(account.signed_in_devices)}</dd></div>
+      {account.risk_score != null && <div><dt className="text-mute">Playback review score</dt><dd>{count(account.risk_score)} / 100</dd></div>}
     </dl>
     <p className="mt-4 break-all text-xs text-mute">Account ID <span className="text-paper">{account.user.id}</span></p>
   </>;

@@ -97,7 +97,15 @@ pub(super) async fn students(
         .map(EnrollmentCursor::decode)
         .transpose()?;
     let filter = Filter::new(query.q, query.watching)?;
-    let (rows, next) = page(&mut tx, course, &filter, cursor, page_limit(query.limit)).await?;
+    let (rows, next) = page(
+        &mut tx,
+        course,
+        &filter,
+        cursor,
+        page_limit(query.limit),
+        true,
+    )
+    .await?;
     let (lesson_count, watching_now) = sqlx::query_as(
         "select (select count(*) from lessons where course_id=$1 and deleted_at is null and video_id is not null),
                 (select count(distinct viewer_id) from course_active_student_streams($1,$2))",
@@ -117,6 +125,7 @@ async fn page(
     filter: &Filter,
     cursor: Option<EnrollmentCursor>,
     limit: i64,
+    include_risk: bool,
 ) -> Result<(Vec<StudentRow>, Option<EnrollmentCursor>), sqlx::Error> {
     let mut rows: Vec<StudentRow> = sqlx::query_as(
         "with active as materialized (
@@ -131,7 +140,8 @@ async fn page(
                and (not $5 or a.viewer_id is not null)
              order by e.created_at desc,e.id desc limit $6
          )
-         select p.*, progress.lessons_completed, greatest(progress.last_progress, playback.last_play) as last_seen_at
+         select p.*, progress.lessons_completed, greatest(progress.last_progress, playback.last_play) as last_seen_at,
+                case when $8 then account_playback_risk(p.user_id,$1) else 0 end as risk_score
          from page p
          cross join lateral (
              select count(*) filter (where lp.completed_at is not null and l.deleted_at is null
@@ -147,7 +157,7 @@ async fn page(
          ) playback
          order by p.created_at desc,p.id desc",
     ).bind(course).bind(cursor.map(|value| value.created_at)).bind(cursor.map(|value| value.id))
-     .bind(&filter.pattern).bind(filter.watching).bind(limit + 1).bind(IDLE_SECONDS)
+     .bind(&filter.pattern).bind(filter.watching).bind(limit + 1).bind(IDLE_SECONDS).bind(include_risk)
      .fetch_all(db).await?;
     let next = if rows.len() > limit as usize {
         rows.pop();
@@ -169,7 +179,7 @@ pub(super) async fn export(
 ) -> Result<Body, ApiError> {
     let mut tx = snapshot(state, actor, course).await?;
     let filter = Filter::new(query.q, query.watching)?;
-    let (first, next) = page(&mut tx, course, &filter, None, EXPORT_PAGE_SIZE).await?;
+    let (first, next) = page(&mut tx, course, &filter, None, EXPORT_PAGE_SIZE, false).await?;
     let now = Utc::now();
     let mut initial = String::from("\u{feff}Name,Email,Phone,Access,Expires (UTC),Lessons completed,Last seen (UTC),Active devices\r\n");
     append_csv(&mut initial, &first, now);
@@ -180,8 +190,15 @@ pub(super) async fn export(
                 tx.commit().await?;
                 return Ok::<_, sqlx::Error>(None);
             };
-            let (rows, next) =
-                page(&mut tx, course, &filter, Some(cursor), EXPORT_PAGE_SIZE).await?;
+            let (rows, next) = page(
+                &mut tx,
+                course,
+                &filter,
+                Some(cursor),
+                EXPORT_PAGE_SIZE,
+                false,
+            )
+            .await?;
             let mut chunk = String::new();
             append_csv(&mut chunk, &rows, now);
             Ok(Some((Bytes::from(chunk), (tx, filter, next))))

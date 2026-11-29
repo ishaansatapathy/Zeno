@@ -83,24 +83,26 @@ pub struct NewSession<'a> {
     /// The lesson being played, when it was started from one. Progress is recorded against it.
     pub lesson_id: Option<Uuid>,
     pub auth_session_id: Option<Uuid>,
+    pub at_stream_limit: Option<bool>,
 }
 
 pub async fn insert(db: &mut PgConnection, session: &NewSession<'_>) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "insert into playback_sessions (id, user_id, share_link_id, video_id, device, ip, expires_at, last_position_seconds, lesson_id, viewer_family_id) \
+        "insert into playback_sessions (id, user_id, share_link_id, video_id, device, ip, expires_at, last_position_seconds, lesson_id, viewer_family_id, at_stream_limit) \
          values ($1, $2, $9, $3, $4, $5, $6, $7, $8, \
-                 (select family_id from sessions where id=$10 and user_id=$2 and $8 is not null))",
+                 (select family_id from sessions where id=$10 and user_id=$2), $11)",
     )
     .bind(session.id)
     .bind(session.user_id)
     .bind(session.video_id)
     .bind(session.device)
-    .bind(session.ip.map(IpNetwork::from))
+    .bind(session.ip.map(crate::net::canonical_ip).map(IpNetwork::from))
     .bind(session.expires_at)
     .bind(session.position)
     .bind(session.lesson_id)
     .bind(session.share_link_id)
     .bind(session.auth_session_id)
+    .bind(session.at_stream_limit)
     .execute(db)
     .await?;
     Ok(())

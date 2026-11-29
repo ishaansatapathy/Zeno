@@ -8192,6 +8192,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "risk_score": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
           "signed_in_devices": {
             "type": "integer",
             "format": "int64"
@@ -10284,7 +10291,8 @@
           "enrollment",
           "name",
           "lessons_completed",
-          "active_devices"
+          "active_devices",
+          "risk_score"
         ],
         "properties": {
           "active_devices": {
@@ -10319,6 +10327,10 @@
               "string",
               "null"
             ]
+          },
+          "risk_score": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

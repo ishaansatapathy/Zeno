@@ -218,6 +218,7 @@ pub struct StudentResponse {
     pub lessons_completed: i64,
     pub last_seen_at: Option<DateTime<Utc>>,
     pub active_devices: i64,
+    pub risk_score: i32,
 }
 
 impl From<&StudentRow> for StudentResponse {
@@ -230,6 +231,7 @@ impl From<&StudentRow> for StudentResponse {
             lessons_completed: row.lessons_completed,
             last_seen_at: row.last_seen_at,
             active_devices: row.active_devices,
+            risk_score: row.risk_score,
         }
     }
 }

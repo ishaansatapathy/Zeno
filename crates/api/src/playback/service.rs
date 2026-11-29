@@ -151,7 +151,8 @@ async fn start_with_video(
         ));
     }
     repo::end_stale(&mut tx, user.id, IDLE_AFTER_SECS).await?;
-    if repo::count_open(&mut tx, user.id).await? >= limit {
+    let open = repo::count_open(&mut tx, user.id).await?;
+    if open >= limit {
         // Keep the stale sessions ended even though this start is refused.
         tx.commit().await?;
         return Err(conflict(
@@ -185,6 +186,7 @@ async fn start_with_video(
             position,
             lesson_id,
             auth_session_id: Some(user.session_id),
+            at_stream_limit: Some(open + 1 >= limit),
         },
     )
     .await?;
@@ -253,6 +255,7 @@ pub async fn start_link(
             position: 0,
             lesson_id: None,
             auth_session_id: None,
+            at_stream_limit: None,
         },
     )
     .await?;

@@ -116,7 +116,9 @@ pub(crate) async fn account(
     Path(id): Path<String>,
 ) -> Result<Json<AdminAccount>, ApiError> {
     staff(&s, &u, false, false).await?;
-    Ok(Json(accounts::account(&s.db, uuid(&id)?).await?))
+    Ok(Json(
+        accounts::account(&s.db, uuid(&id)?, u.role == Role::Admin).await?,
+    ))
 }
 
 #[utoipa::path(post,path="/v1/admin/users/{id}/action",tag="admin",security(("session"=[])),params(("id"=Uuid,Path)),request_body=AccountActionRequest,

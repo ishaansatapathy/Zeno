@@ -304,6 +304,7 @@ pub struct StudentRow {
     pub lessons_completed: i64,
     pub last_seen_at: Option<DateTime<Utc>>,
     pub active_devices: i64,
+    pub risk_score: i32,
 }
 
 pub async fn find_course<'e>(

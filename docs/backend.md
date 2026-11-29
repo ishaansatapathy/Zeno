@@ -37,8 +37,8 @@ cannot name a type that is gone. What the compiler cannot check, `tests/openapi.
   failure (malformed JSON, wrong media type, too large, a foreign `Origin`) on every operation, and check each
   response's status, its declared headers (`Set-Cookie`, `Retry-After`) and that its body validates
   against the schema the document gives for it;
-* every response the document lists has been seen, except `500` (our own bug) and `503` (the limiter
-  being down), which a test cannot ask for.
+* endpoint-specific responses are exercised individually, with exceptions for `500` and `503`.
+  The common ingress `429` response is exercised through real route middleware.
 
 Errors always have the shape `{"error": {"code", "message", "fields"?}}`. Valid JSON of the wrong
 shape (or with an unknown field) is `422 invalid_request`; a failed field check is
@@ -856,7 +856,8 @@ attempt.
 ## Request rate limits
 
 Every matched API route has a per-network backstop. Reads allow 3,000 requests per minute and
-writes allow 1,200, per method and registered route template. Path IDs and query values share
+writes allow 1,200, per method and registered route template. Upload-part signing allows 12,000
+per minute on a shared network alongside its tighter per-account budget. Path IDs and query values share
 the route's bucket. GET and HEAD share a budget, IPv6 uses a /64, and IPv4-mapped IPv6 addresses
 use their native IPv4 bucket. The backstop fails open during a counter-store outage so that
 shared networks and outages do not take the API offline. Existing account, session, and other
@@ -867,3 +868,20 @@ The key server keeps its address, viewer and playback-session budgets. A request
 period or for an exhausted session does not extend liveness or spend another session fetch.
 An exhausted session returns `Retry-After` based on that session's expiry. Repeated signed
 requests that name another video emit a structured signal on the fifth mismatch in a minute.
+
+### Playback sharing signals
+
+The console checks the current and previous IST dates. For each date it counts distinct
+networks and sign-in families and looks for repeated playback starts at the concurrent-stream
+limit. The score is the higher of the two daily scores, on a 0–100 scale. Network churn by
+itself adds at most 10 points. A sign-in family is an estimate of a device.
+
+Operators may populate `playback_network_metadata` with local CIDR-to-ASN data and geolocation
+estimates with an accuracy radius. The longest matching prefix is used. Travel comparisons
+subtract both accuracy radii and ignore rows marked as proxies. Without imported data, network,
+device, and concurrency signals still work. The service sends no addresses to an external
+lookup provider.
+
+Creators get a score calculated from lesson starts in their own course. Administrators get
+the account-level score. Both APIs return only the score. The CSV and the support account
+view omit it. Scores are for human review and take no automatic action.

@@ -58,6 +58,12 @@ pub mod policies {
         rule: Rule::per_minute(1_200),
         fail: Fail::Open,
     };
+    /// Part signing is bursty, especially when many creators share an uplink.
+    pub const INGRESS_UPLOAD_PARTS: Policy = Policy {
+        name: "ingress_upload_parts",
+        rule: Rule::per_minute(12_000),
+        fail: Fail::Open,
+    };
 
     /// Browsing and searching, per client address.
     pub const PUBLIC_CATALOG: Policy = Policy {
@@ -264,11 +270,16 @@ pub fn ingress_policy(method: &Method, route: &str) -> Option<Policy> {
     if matches!(route, "/health" | "/ready") || *method == Method::OPTIONS {
         return None;
     }
-    Some(if matches!(*method, Method::GET | Method::HEAD) {
-        policies::INGRESS_READ
-    } else {
-        policies::INGRESS_WRITE
-    })
+    Some(
+        if *method == Method::POST && route.starts_with("/v1/videos/") && route.ends_with("/parts")
+        {
+            policies::INGRESS_UPLOAD_PARTS
+        } else if matches!(*method, Method::GET | Method::HEAD) {
+            policies::INGRESS_READ
+        } else {
+            policies::INGRESS_WRITE
+        },
+    )
 }
 
 /// Use Axum's route template, never the concrete URL or query, to keep budget keys bounded.

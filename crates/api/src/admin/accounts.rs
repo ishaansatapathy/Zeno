@@ -41,6 +41,7 @@ pub struct AdminAccount {
     courses: i64,
     enrollments: i64,
     signed_in_devices: i64,
+    risk_score: Option<i32>,
 }
 
 #[derive(Deserialize, Copy, Clone, PartialEq, Eq, ToSchema)]
@@ -140,14 +141,19 @@ pub(super) async fn directory(
     })
 }
 
-pub(super) async fn account(db: impl PgExecutor<'_>, id: Uuid) -> Result<AdminAccount, ApiError> {
+pub(super) async fn account(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    include_risk: bool,
+) -> Result<AdminAccount, ApiError> {
     sqlx::query_as(&format!(
         "select {USER_FIELDS},
            (select count(*) from courses where creator_id=u.id and deleted_at is null) as courses,
            (select count(*) from enrollments where user_id=u.id and revoked_at is null and (expires_at is null or expires_at>now())) as enrollments,
-           (select count(distinct family_id) from sessions where user_id=u.id and revoked_at is null and expires_at>now() and absolute_expires_at>now()) as signed_in_devices
+           (select count(distinct family_id) from sessions where user_id=u.id and revoked_at is null and expires_at>now() and absolute_expires_at>now()) as signed_in_devices,
+           case when $2 then account_playback_risk(u.id,null) end as risk_score
          from users u where id=$1"
-    )).bind(id).fetch_optional(db).await?.ok_or_else(missing)
+    )).bind(id).bind(include_risk).fetch_optional(db).await?.ok_or_else(missing)
 }
 
 pub(super) async fn action(
@@ -272,7 +278,7 @@ pub(super) async fn view(
          join sessions current_session on current_session.id=$3 and current_session.family_id=issued.family_id
          where v.id=$1 and v.actor_id=$2 and v.closed_at is null and v.expires_at>now()",
     ).bind(id).bind(operator.id).bind(operator.session_id).fetch_optional(&mut *tx).await?.ok_or_else(missing)?;
-    let account = account(&mut *tx, target).await?;
+    let account = account(&mut *tx, target, false).await?;
     let courses = sqlx::query_as(
         "select c.id,c.title,'owner' as relationship,c.status::text as status
          from courses c where c.creator_id=$1 and c.deleted_at is null

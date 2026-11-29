@@ -95,7 +95,7 @@ export function StudentRoster({ course }: { course: string }) {
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h2 id="students-heading" ref={heading} tabIndex={-1} className="text-2xl font-medium tracking-tight">Students</h2>
-        <p className="mt-1 text-sm text-mute">Review progress and manage course access.</p>
+        <p className="mt-1 text-sm text-mute">Review progress and manage course access. Sharing scores flag activity for review.</p>
       </div>
       <button className={button} type="button" disabled={exporting || !page} onClick={() => void download()}>{exporting ? "Exporting…" : "Export CSV"}</button>
     </div>
@@ -124,7 +124,7 @@ export function StudentRoster({ course }: { course: string }) {
           <thead role="rowgroup" className="sr-only md:not-sr-only md:table-header-group"><tr role="row">
             <th scope="col" className={head}>Student</th><th scope="col" className={head}>Access</th>
             <th scope="col" className={head}>Progress</th><th scope="col" className={head}>Last seen (IST)</th>
-            <th scope="col" className={head}>Active devices</th><th scope="col" className={head}>Actions</th>
+            <th scope="col" className={head}>Active devices</th><th scope="col" className={head}>Sharing signals</th><th scope="col" className={head}>Actions</th>
           </tr></thead>
           <tbody role="rowgroup" className="block md:table-row-group">{page.students.map((student) => <StudentRow key={student.enrollment.id} student={student} total={page.lesson_count} act={(kind) => {
             setNotice("");
@@ -162,6 +162,10 @@ function StudentRow({ student, total, act }: {
     <td role="cell" className={`${cell} tabular-nums md:min-w-28`}><MobileLabel>Progress</MobileLabel>{total > 0 ? `${count(student.lessons_completed)} / ${count(total)} lessons` : "—"}</td>
     <td role="cell" className={`${cell} text-mute md:min-w-32`}><MobileLabel>Last seen (IST)</MobileLabel>{student.last_seen_at ? istTime(student.last_seen_at) : "Never"}</td>
     <td role="cell" className={`${cell} tabular-nums`}><MobileLabel>Active devices</MobileLabel>{count(student.active_devices)}</td>
+    <td role="cell" className={`${cell} tabular-nums ${student.risk_score >= 50 ? "text-amber-200" : "text-mute"}`}>
+      <MobileLabel>Sharing signals</MobileLabel>
+      {student.risk_score ? `${count(student.risk_score)} / 100` : "None observed"}
+    </td>
     <td role="cell" className={`${cell} col-span-2 md:min-w-40`}>
       <div className="flex flex-wrap gap-1.5">
         {student.active_devices > 0 && <button type="button" className={button} onClick={() => act("end")} aria-label={`End sessions for ${student.name}`}>End sessions</button>}

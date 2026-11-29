@@ -149,6 +149,63 @@ async fn user_id(pool: &PgPool, email: &str) -> Uuid {
 }
 
 db_test! {
+    async fn sharing_signals_are_course_scoped_and_conservative_about_proxy_networks(pool: PgPool) {
+        let app = app(pool.clone());
+        let creator = signup_verified_as(&app, "risk-owner@x.in", "creator").await;
+        let _viewer = signup_verified(&app, "risk-viewer@x.in").await;
+        let viewer = user_id(&pool, "risk-viewer@x.in").await;
+        let first = build_course(&app, &pool, &creator, "Campus course", 0, false, true).await;
+        let second = create_course(&app, &creator, "Separate course", 0).await;
+        let second_lesson = attach(&app, &creator, second, first.video, "Another lesson", false).await;
+        for course in [first.course, second] {
+            assert_eq!(grant(&app, &creator, course, viewer).await.status, StatusCode::CREATED);
+        }
+        sqlx::query(
+            "insert into playback_network_metadata(prefix,asn,latitude,longitude,accuracy_km)
+             values ('192.0.2.0/24',1,28.61,77.20,25),('198.51.100.0/24',2,51.50,-0.12,25),
+                    ('203.0.113.0/24',3,null,null,null),('198.18.0.0/15',4,null,null,null)",
+        ).execute(&pool).await.unwrap();
+        sqlx::query(
+            "insert into playback_sessions(id,user_id,video_id,lesson_id,viewer_family_id,ip,started_at,expires_at,at_stream_limit)
+             select gen_random_uuid(),$1,$2,case when n<4 then $3::uuid else $4 end,
+                    md5(dev::text)::uuid,addr::inet,
+                    (((now() at time zone 'Asia/Kolkata')::date-1)::timestamp at time zone 'Asia/Kolkata')
+                    +(interval '12 hours')+n*interval '5 minutes',now()+interval '1 hour',true
+             from (values (1,1,'192.0.2.10'),(2,1,'192.0.2.10'),(3,1,'192.0.2.10'),
+                          (4,1,'192.0.2.20'),(5,2,'198.51.100.7'),(6,3,'203.0.113.7'),
+                          (7,4,'198.18.0.7'),(8,4,'198.19.0.8')) samples(n,dev,addr)",
+        ).bind(viewer).bind(first.video).bind(first.lesson).bind(second_lesson)
+            .execute(&pool).await.unwrap();
+
+        let campus = app.get(&format!("/v1/courses/{}/students", first.course)).jar(&creator).send().await;
+        assert_eq!(campus.status, StatusCode::OK, "{:?}", campus.body);
+        assert_eq!(campus.body["students"][0]["risk_score"], 0);
+        let other = app.get(&format!("/v1/courses/{second}/students")).jar(&creator).send().await;
+        assert_eq!(other.body["students"][0]["risk_score"], 100, "{:?}", other.body);
+        assert!(!other.body.to_string().contains("198.51.100"));
+
+        sqlx::query("update playback_network_metadata set is_proxy=true where prefix='198.51.100.0/24'")
+            .execute(&pool).await.unwrap();
+        let without_travel = app.get(&format!("/v1/courses/{second}/students")).jar(&creator).send().await;
+        assert_eq!(without_travel.body["students"][0]["risk_score"], 90);
+
+        let mut admin = signup_verified(&app, "risk-admin@x.in").await;
+        sqlx::query("update users set role='admin' where email='risk-admin@x.in'")
+            .execute(&pool).await.unwrap();
+        let account = format!("/v1/admin/users/{viewer}");
+        let details = app.get(&account).jar(&admin).send().await;
+        assert_eq!(details.body["risk_score"], 90, "{:?}", details.body);
+        sqlx::query("update users set role='support' where email='risk-admin@x.in'")
+            .execute(&pool).await.unwrap();
+        let login = login(&app, "risk-admin@x.in", PASSWORD).await;
+        admin.apply(&login);
+        let support = app.get(&account).jar(&admin).send().await;
+        assert_eq!(support.status, StatusCode::OK);
+        assert!(support.body["risk_score"].is_null());
+    }
+}
+
+db_test! {
     async fn creator_roster_has_literal_search_keyset_pages_progress_and_scoped_devices(pool: PgPool) {
         let app = app(pool.clone());
         let creator = signup_verified_as(&app, "roster-owner@x.in", "creator").await;
@@ -166,6 +223,16 @@ db_test! {
         let started = start_lesson(&app, &student, course.lesson).await;
         assert_eq!(started.status, StatusCode::CREATED, "{:?}", started.body);
         let session = session_id(&started);
+        let second_screen = start_lesson(&app, &student, course.lesson).await;
+        assert_eq!(second_screen.status, StatusCode::CREATED, "{:?}", second_screen.body);
+        let second_session = session_id(&second_screen);
+        let (at_limit, family): (Option<bool>, Option<Uuid>) = sqlx::query_as(
+            "select at_stream_limit,viewer_family_id from playback_sessions where id=$1",
+        ).bind(second_session).fetch_one(&pool).await.unwrap();
+        assert_eq!(at_limit, Some(true));
+        assert!(family.is_some());
+        assert_eq!(app.req(Method::DELETE, &format!("/v1/play/{second_session}")).jar(&student).send().await.status,
+            StatusCode::NO_CONTENT);
         let (same_device, elsewhere, idle): (Uuid, Uuid, Uuid) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         sqlx::query(
             "insert into playback_sessions(id,user_id,video_id,lesson_id,viewer_family_id,last_seen_at,expires_at)

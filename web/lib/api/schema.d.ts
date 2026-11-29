@@ -1139,6 +1139,8 @@ export interface components {
             courses: number;
             /** Format: int64 */
             enrollments: number;
+            /** Format: int32 */
+            risk_score?: number | null;
             /** Format: int64 */
             signed_in_devices: number;
             user: components["schemas"]["AdminUser"];
@@ -1873,6 +1875,8 @@ export interface components {
             lessons_completed: number;
             name: string;
             phone?: string | null;
+            /** Format: int32 */
+            risk_score: number;
         };
         StudentsEnvelope: {
             /** Format: int64 */
