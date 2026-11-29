@@ -852,3 +852,13 @@ target and reason. Orders open with payment and webhook summaries. Revealing a s
 payload is an audited administrator action. Webhook review lists events marked for review.
 Retrying an eligible failed transcode enqueues a new job and preserves the history of the failed
 attempt.
+
+## Request rate limits
+
+Every matched API route has a per-network backstop. Reads allow 3,000 requests per minute and
+writes allow 1,200, per method and registered route template. Path IDs and query values share
+the route's bucket. GET and HEAD share a budget, IPv6 uses a /64, and IPv4-mapped IPv6 addresses
+use their native IPv4 bucket. The backstop fails open during a counter-store outage so that
+shared networks and outages do not take the API offline. Existing account, session, and other
+tighter handler budgets still apply, including their own fail modes. Liveness, readiness and
+CORS preflight are exempt. Refusals include a `Retry-After` header.

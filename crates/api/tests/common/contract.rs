@@ -33,6 +33,16 @@ impl Contract {
         assert!(operation.is_object(), "{who}: not in the document");
         let status = res.status.as_u16().to_string();
         let response = &operation["responses"][&status];
+        let response = match response["$ref"]
+            .as_str()
+            .and_then(|path| path.strip_prefix('#'))
+        {
+            Some(pointer) => self
+                .doc
+                .pointer(pointer)
+                .expect("the response reference resolves"),
+            None => response,
+        };
         assert!(
             response.is_object(),
             "{who}: the document does not list this status ({:?})",
@@ -99,7 +109,8 @@ impl Contract {
     }
 
     /// The responses the document lists under `prefix` that no test provoked. Our own bug (`500`)
-    /// and the limiter being down (`503`) are not things a test can ask for.
+    /// and the limiter being down (`503`) are skipped. The shared route limiter is exercised
+    /// through the real middleware in the HTTP security suite.
     pub fn unseen(&self, prefix: &str) -> Vec<String> {
         let seen = self.seen.lock().unwrap();
         let mut missing = Vec::new();
@@ -107,6 +118,14 @@ impl Contract {
             let operation = &self.doc["paths"][&path][&method];
             for status in operation["responses"].as_object().unwrap().keys() {
                 if status == "500" || status == "503" {
+                    continue;
+                }
+                if operation["responses"][status]["$ref"]
+                    == format!(
+                        "#/components/responses/{}",
+                        zeno_api::openapi::INGRESS_LIMIT_RESPONSE
+                    )
+                {
                     continue;
                 }
                 let key = format!("{method} {path} {status}");

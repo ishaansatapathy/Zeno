@@ -33,6 +33,9 @@ pub fn limit_bucket(ip: Option<IpAddr>) -> String {
         None => "unknown".to_owned(),
         Some(IpAddr::V4(v4)) => v4.to_string(),
         Some(IpAddr::V6(v6)) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return v4.to_string();
+            }
             let s = v6.segments();
             format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
         }
@@ -97,5 +100,13 @@ mod tests {
         assert_ne!(a, c);
         assert_eq!(limit_bucket(Some(ip("1.2.3.4"))), "1.2.3.4");
         assert_eq!(limit_bucket(None), "unknown");
+    }
+
+    #[test]
+    fn mapped_ipv4_and_native_ipv4_share_the_same_bucket() {
+        assert_eq!(
+            limit_bucket(Some(ip("::ffff:192.0.2.1"))),
+            limit_bucket(Some(ip("192.0.2.1")))
+        );
     }
 }

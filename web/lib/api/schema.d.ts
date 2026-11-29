@@ -2019,7 +2019,18 @@ export interface components {
          */
         WorkspaceRole: "owner" | "admin" | "member";
     };
-    responses: never;
+    responses: {
+        /** @description The shared per-network route budget was exceeded. Retry after the indicated number of seconds. */
+        IngressRateLimited: {
+            headers: {
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -3215,6 +3226,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -3569,6 +3581,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -3607,6 +3620,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -3752,6 +3766,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -4026,6 +4041,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -4106,6 +4122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -4238,6 +4255,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -4293,6 +4311,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -4954,6 +4973,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -5240,6 +5260,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -5424,6 +5445,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -5481,6 +5503,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -5601,6 +5624,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -5755,6 +5779,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -6477,6 +6502,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
@@ -6743,6 +6769,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {

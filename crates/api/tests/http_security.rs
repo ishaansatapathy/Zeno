@@ -1,6 +1,6 @@
 mod common;
 
-use axum::http::{header, StatusCode};
+use axum::http::{header, Method, StatusCode};
 use common::*;
 use serde_json::json;
 use sqlx::PgPool;
@@ -14,6 +14,71 @@ macro_rules! db_test {
         #[sqlx::test(migrator = "zeno_core::db::MIGRATOR")]
         async fn $name($pool: PgPool) $body
     };
+}
+
+#[tokio::test]
+async fn ingress_budget_follows_the_route_template_across_ids_and_head() {
+    use zeno_api::ratelimit::policies::INGRESS_READ;
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/unused")
+        .unwrap();
+    let mut app = app(pool);
+    app.state = app
+        .state
+        .with_limiter(zeno_core::ratelimit::RateLimiter::memory_with_clock(|| 0));
+    app.router = zeno_api::build_app(app.state.clone());
+    let first = app
+        .get(&format!("/v1/courses/{}", Uuid::new_v4()))
+        .send()
+        .await;
+    assert_eq!(first.status, StatusCode::UNAUTHORIZED);
+    // Leave exactly one slot after the first real request, then consume it through HEAD.
+    for _ in 0..(INGRESS_READ.rule.limit - 2) {
+        assert!(
+            app.state
+                .limiter
+                .check(
+                    "ingress_read:GET:/v1/courses/:id:unknown",
+                    INGRESS_READ.rule
+                )
+                .await
+                .unwrap()
+                .allowed
+        );
+    }
+    let head = app
+        .req(Method::HEAD, &format!("/v1/courses/{}", Uuid::new_v4()))
+        .send()
+        .await;
+    assert_eq!(head.status, StatusCode::UNAUTHORIZED);
+    let limited = app
+        .get(&format!("/v1/courses/{}?nonce=anything", Uuid::new_v4()))
+        .send()
+        .await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.code(), "too_many_requests");
+    assert!(
+        limited.headers[header::RETRY_AFTER]
+            .to_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+            > 0
+    );
+    common::contract::Contract::new().check("get", "/v1/courses/{id}", &limited);
+    assert_eq!(
+        app.get("/v1/courses").send().await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(app.get("/health").send().await.status, StatusCode::OK);
+    app.state = app
+        .state
+        .with_limiter(zeno_core::ratelimit::RateLimiter::failing());
+    app.router = zeno_api::build_app(app.state.clone());
+    assert_eq!(
+        app.get("/v1/courses").send().await.status,
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 db_test! {

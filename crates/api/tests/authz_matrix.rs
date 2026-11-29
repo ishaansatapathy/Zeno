@@ -1010,6 +1010,20 @@ fn no_route_is_missing_from_the_matrix() {
 }
 
 #[test]
+fn every_matrix_route_has_an_ingress_policy_or_is_a_probe() {
+    for route in rows() {
+        let path = route.path.split('?').next().unwrap();
+        let policy = zeno_api::ratelimit::ingress_policy(&route.method, path);
+        if matches!(path, "/health" | "/ready") {
+            assert!(policy.is_none(), "probe has a limiter: {path}");
+        } else {
+            let policy = policy.unwrap_or_else(|| panic!("missing route budget: {path}"));
+            assert!(policy.rule.limit > 0 && !policy.rule.window.is_zero());
+        }
+    }
+}
+
+#[test]
 fn the_scanner_understands_the_shapes_the_routers_use() {
     let source = r#"
         Router::new()

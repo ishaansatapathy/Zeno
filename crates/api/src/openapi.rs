@@ -14,10 +14,11 @@
 //! that exist but are not described yet, so none is forgotten.
 
 use serde_json::{json, Value};
+use utoipa::openapi::header::Header;
 use utoipa::openapi::path::{Operation, PathItem};
 use utoipa::openapi::response::ResponseBuilder;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
-use utoipa::openapi::{ContentBuilder, Ref, RefOr, Response, Schema};
+use utoipa::openapi::{ContentBuilder, ObjectBuilder, Ref, RefOr, Response, Schema, Type};
 use utoipa::{Modify, OpenApi};
 
 use crate::auth::cookies::ACCESS_COOKIE;
@@ -249,6 +250,8 @@ impl Modify for SessionCookie {
 /// A route's own annotation wins when it already lists the status.
 struct CommonErrors;
 
+pub const INGRESS_LIMIT_RESPONSE: &str = "IngressRateLimited";
+
 fn error_response(description: &str) -> RefOr<Response> {
     RefOr::T(
         ResponseBuilder::new()
@@ -297,6 +300,16 @@ fn add_common(operation: &mut Operation, state_changing: bool) {
 
 impl Modify for CommonErrors {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let response = ResponseBuilder::new()
+            .description("The shared per-network route budget was exceeded. Retry after the indicated number of seconds.")
+            .header("Retry-After", Header::new(ObjectBuilder::new().schema_type(Type::Integer).build()))
+            .content("application/json", ContentBuilder::new().schema(Some(Ref::from_schema_name("ErrorResponse"))).build())
+            .build();
+        openapi
+            .components
+            .get_or_insert_with(Default::default)
+            .responses
+            .insert(INGRESS_LIMIT_RESPONSE.into(), RefOr::T(response));
         for item in openapi.paths.paths.values_mut() {
             let PathItem {
                 get,
@@ -308,12 +321,22 @@ impl Modify for CommonErrors {
             } = item;
             if let Some(operation) = get {
                 add_common(operation, false);
+                add_ingress_limit(operation);
             }
             for operation in [put, post, delete, patch].into_iter().flatten() {
                 add_common(operation, true);
+                add_ingress_limit(operation);
             }
         }
     }
+}
+
+fn add_ingress_limit(operation: &mut Operation) {
+    operation
+        .responses
+        .responses
+        .entry("429".into())
+        .or_insert_with(|| RefOr::Ref(Ref::from_response_name(INGRESS_LIMIT_RESPONSE)));
 }
 
 /// Fields that hold one of a fixed set of words say which words. The lists come from the constants

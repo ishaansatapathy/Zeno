@@ -130,6 +130,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(webhooks::routes::router())
         .merge(analytics::routes::router())
         .merge(admin::routes::router())
+        .route_layer(from_fn_with_state(state.clone(), ratelimit::limit_ingress))
         .layer(from_fn_with_state(
             state.clone(),
             security::require_same_origin,

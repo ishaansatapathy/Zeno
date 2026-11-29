@@ -16,7 +16,8 @@
 
 use std::net::{IpAddr, SocketAddr};
 
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, MatchedPath, Request, State};
+use axum::http::Method;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use uuid::Uuid;
@@ -45,6 +46,18 @@ pub struct Policy {
 pub mod policies {
     use super::{Fail, Policy};
     use zeno_core::ratelimit::Rule;
+
+    /// Backstop per matched route and client network. Targeted handler budgets still apply.
+    pub const INGRESS_READ: Policy = Policy {
+        name: "ingress_read",
+        rule: Rule::per_minute(3_000),
+        fail: Fail::Open,
+    };
+    pub const INGRESS_WRITE: Policy = Policy {
+        name: "ingress_write",
+        rule: Rule::per_minute(1_200),
+        fail: Fail::Open,
+    };
 
     /// Browsing and searching, per client address.
     pub const PUBLIC_CATALOG: Policy = Policy {
@@ -244,6 +257,51 @@ pub mod policies {
         rule: Rule::per_minute(120),
         fail: Fail::Open,
     };
+}
+
+/// Probes stay independent of the limiter. HEAD uses the same budget as GET.
+pub fn ingress_policy(method: &Method, route: &str) -> Option<Policy> {
+    if matches!(route, "/health" | "/ready") || *method == Method::OPTIONS {
+        return None;
+    }
+    Some(if matches!(*method, Method::GET | Method::HEAD) {
+        policies::INGRESS_READ
+    } else {
+        policies::INGRESS_WRITE
+    })
+}
+
+/// Use Axum's route template, never the concrete URL or query, to keep budget keys bounded.
+pub async fn limit_ingress(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(route) = request.extensions().get::<MatchedPath>() else {
+        return next.run(request).await;
+    };
+    let Some(policy) = ingress_policy(request.method(), route.as_str()) else {
+        return next.run(request).await;
+    };
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|info| info.0.ip());
+    let address = limit_bucket(client_ip(
+        request.headers(),
+        peer,
+        state.config.trusted_proxy_hops,
+    ));
+    let method = if *request.method() == Method::HEAD {
+        &Method::GET
+    } else {
+        request.method()
+    };
+    let subject = format!("{method}:{}:{address}", route.as_str());
+    match enforce(&state, &policy, &subject).await {
+        Ok(()) => next.run(request).await,
+        Err(error) => error.into_response(),
+    }
 }
 
 fn refuse(retry_after_secs: u64) -> ApiError {

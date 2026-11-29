@@ -1617,6 +1617,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
             "content": {
@@ -2069,6 +2072,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
             "content": {
@@ -2109,6 +2115,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
           },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
@@ -2291,6 +2300,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
           },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
@@ -2626,6 +2638,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
             "content": {
@@ -2724,6 +2739,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
           },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
@@ -2906,6 +2924,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
             "content": {
@@ -2981,6 +3002,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
           },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
@@ -3926,6 +3950,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
             "content": {
@@ -4302,6 +4329,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
             "content": {
@@ -4535,6 +4565,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
             "content": {
@@ -4603,6 +4636,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
           },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
@@ -4762,6 +4798,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
           },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
@@ -4986,6 +5025,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
           },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
@@ -6112,6 +6154,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
             "content": {
@@ -6468,6 +6513,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
           },
           "500": {
             "description": "`internal_error`: our fault; safe to retry.",
@@ -10742,6 +10790,25 @@
           "admin",
           "member"
         ]
+      }
+    },
+    "responses": {
+      "IngressRateLimited": {
+        "description": "The shared per-network route budget was exceeded. Retry after the indicated number of seconds.",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       }
     },
     "securitySchemes": {
