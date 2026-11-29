@@ -1,4 +1,5 @@
 use std::fmt;
+use std::io::Read;
 use std::net::SocketAddr;
 use std::str::FromStr;
 
@@ -16,6 +17,48 @@ pub fn required(name: &'static str) -> Result<String, ConfigError> {
         Ok(value) if !value.trim().is_empty() => Ok(value),
         _ => Err(ConfigError::Missing(name)),
     }
+}
+
+/// A keyring can be injected as a value or projected as a file by the deployment's
+/// secret manager. Diagnostics name the setting and never include the path or contents.
+pub fn keyring_from_env(
+    name: &'static str,
+    file_name: &'static str,
+) -> Result<Option<String>, ConfigError> {
+    read_keyring(
+        name,
+        file_name,
+        std::env::var(name).ok(),
+        std::env::var(file_name).ok(),
+    )
+}
+
+fn read_keyring(
+    name: &'static str,
+    file_name: &'static str,
+    direct: Option<String>,
+    path: Option<String>,
+) -> Result<Option<String>, ConfigError> {
+    let direct = direct.filter(|value| !value.trim().is_empty());
+    let Some(path) = path.filter(|value| !value.trim().is_empty()) else {
+        return Ok(direct);
+    };
+    let invalid = |reason: &str| ConfigError::Invalid {
+        name: file_name,
+        reason: reason.into(),
+    };
+    if direct.is_some() {
+        return Err(invalid(&format!("set either this or {name}")));
+    }
+    const MAX_BYTES: u64 = 64 * 1024;
+    let mut ring = String::new();
+    std::fs::File::open(path.trim())
+        .and_then(|file| file.take(MAX_BYTES + 1).read_to_string(&mut ring))
+        .map_err(|_| invalid("could not read the keyring file as UTF-8"))?;
+    if ring.trim().is_empty() || ring.len() as u64 > MAX_BYTES {
+        return Err(invalid("keyring file must be between 1 byte and 64 KiB"));
+    }
+    Ok(Some(ring))
 }
 
 pub fn parse_or<T>(name: &'static str, default: T) -> Result<T, ConfigError>
@@ -110,6 +153,22 @@ impl fmt::Debug for Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mounted_keyring_is_exclusive_and_errors_hide_the_path() {
+        let fixture = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(fixture.path(), "1:fixture-key\n").unwrap();
+        let path = fixture.path().to_str().unwrap().to_owned();
+        let read = |direct, path| read_keyring("RING", "RING_FILE", direct, path);
+        assert_eq!(
+            read(None, Some(path.clone())).unwrap(),
+            Some("1:fixture-key\n".into())
+        );
+        assert!(read(Some("1:other".into()), Some(path)).is_err());
+        let missing = "path-with-sensitive-name";
+        let error = read(None, Some(missing.into())).unwrap_err();
+        assert!(!error.to_string().contains(missing));
+    }
 
     #[test]
     fn environment_parses_known_values_only() {

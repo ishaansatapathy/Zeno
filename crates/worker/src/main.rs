@@ -8,7 +8,7 @@ use zeno_core::storage::S3Store;
 use zeno_worker::config::WorkerConfig;
 use zeno_worker::pipeline::Context;
 use zeno_worker::runner::Lane;
-use zeno_worker::{preflight, runner};
+use zeno_worker::{preflight, rotation, runner};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -28,6 +28,9 @@ async fn main() -> anyhow::Result<()> {
     let db = zeno_core::db::connect(&config.database_url, pool_size)
         .await
         .context("could not connect to Postgres")?;
+    rotation::ensure_writable_version(&db, config.vault.active_version())
+        .await
+        .context("content key wrapping version is not writable")?;
     let store = S3Store::new(&config.storage).context("invalid storage configuration")?;
     let (concurrency, rest_concurrency) = (config.concurrency, config.rest_concurrency);
     let ctx = Context { db, store, config };

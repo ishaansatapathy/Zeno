@@ -518,6 +518,29 @@ async fn webhook_verification_uses_the_configured_secrets() {
 }
 
 #[tokio::test]
+async fn provider_webhook_rotation_accepts_retries_until_the_previous_secret_is_removed() {
+    let old = "historical-webhook-fixture";
+    let next = "next-webhook-secret-fixture";
+    let make = |secrets: Vec<Secret>| {
+        RazorpayProvider::new(RazorpayConfig::new(
+            KEY_ID,
+            Secret::new(KEY_SECRET),
+            secrets,
+        ))
+        .unwrap()
+    };
+    let both = make(vec![Secret::new(next), Secret::new(old)]);
+    let retired = make(vec![Secret::new(next)]);
+    let body = br#"{"event":"payment.captured"}"#;
+    let old_signature = zeno_core::payments::webhook::sign(old, body);
+    let next_signature = zeno_core::payments::webhook::sign(next, body);
+    assert!(both.verify_webhook(body, &old_signature));
+    assert!(both.verify_webhook(body, &next_signature));
+    assert!(retired.verify_webhook(body, &next_signature));
+    assert!(!retired.verify_webhook(body, &old_signature));
+}
+
+#[tokio::test]
 async fn an_orders_payments_and_a_refund_can_be_listed_and_fetched() {
     let (base, mock) = serve().await;
     let provider = provider(&base);

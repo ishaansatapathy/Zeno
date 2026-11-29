@@ -214,6 +214,27 @@ db_test! {
 }
 
 db_test! {
+    async fn jwt_rotation_preserves_old_cookies_and_refreshes_after_retirement(pool: PgPool) {
+        use std::sync::Arc;
+
+        let mut app = app(pool);
+        let mut jar = signup_verified(&app, "rotate-jwt@x.in").await;
+        let next = "a-new-access-key-for-integration-only";
+        app.state.tokens = Arc::new(TokenKeys::from_keyring(&format!("1:{SECRET},2:{next}"), 2).unwrap());
+        app.router = zeno_api::build_app(app.state.clone());
+        assert_eq!(app.get("/v1/auth/me").jar(&jar).send().await.status, StatusCode::OK);
+
+        app.state.tokens = Arc::new(TokenKeys::from_keyring(&format!("2:{next}"), 2).unwrap());
+        app.router = zeno_api::build_app(app.state.clone());
+        assert_eq!(app.get("/v1/auth/me").jar(&jar).send().await.status, StatusCode::UNAUTHORIZED);
+        let refreshed = app.post("/v1/auth/refresh").jar(&jar).send().await;
+        assert_eq!(refreshed.status, StatusCode::NO_CONTENT, "{:?}", refreshed.body);
+        jar.apply(&refreshed);
+        assert_eq!(app.get("/v1/auth/me").jar(&jar).send().await.status, StatusCode::OK);
+    }
+}
+
+db_test! {
     async fn the_refresh_token_is_not_accepted_as_an_access_token(pool: PgPool) {
         let app = app(pool.clone());
         let jar = signup_verified(&app, "a@x.in").await;

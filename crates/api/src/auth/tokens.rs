@@ -1,18 +1,25 @@
+use std::collections::BTreeMap;
+
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use chrono::{DateTime, Duration, Utc};
-use jsonwebtoken::errors::Error as JwtError;
-use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
+use jsonwebtoken::errors::{Error as JwtError, ErrorKind};
+use jsonwebtoken::{
+    decode, decode_header, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation,
+};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
+use zeno_core::config::ConfigError;
 use zeno_core::model::Role;
 
 pub const ISSUER: &str = "zeno";
 pub const AUDIENCE: &str = "zeno-api";
 pub const ACCESS_TTL_MINUTES: i64 = 15;
+const MAX_TOKEN_BYTES: usize = 4096;
+const MAX_RETAINED_KEYS: usize = 4;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AccessClaims {
@@ -34,20 +41,99 @@ pub struct AccessClaims {
 /// different algorithm header is rejected.
 pub struct TokenKeys {
     encoding: EncodingKey,
-    decoding: DecodingKey,
+    header: Header,
+    decoding: BTreeMap<u8, DecodingKey>,
     validation: Validation,
 }
 
 impl TokenKeys {
     pub fn new(secret: &[u8]) -> Self {
+        Self::build(
+            secret,
+            None,
+            BTreeMap::from([(1, DecodingKey::from_secret(secret))]),
+        )
+    }
+
+    pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        match get("JWT_ACCESS_SECRETS") {
+            Some(ring) if !ring.trim().is_empty() => {
+                let active = get("JWT_ACCESS_ACTIVE")
+                    .ok_or(ConfigError::Missing("JWT_ACCESS_ACTIVE"))?
+                    .trim()
+                    .parse()
+                    .map_err(|_| Self::invalid_active())?;
+                Self::from_keyring(&ring, active)
+            }
+            _ => {
+                let secret =
+                    get("JWT_ACCESS_SECRET").ok_or(ConfigError::Missing("JWT_ACCESS_SECRET"))?;
+                if secret.len() < 32 {
+                    return Err(ConfigError::Invalid {
+                        name: "JWT_ACCESS_SECRET",
+                        reason: "must be at least 32 bytes".into(),
+                    });
+                }
+                Ok(Self::new(secret.as_bytes()))
+            }
+        }
+    }
+
+    pub fn from_keyring(raw: &str, active: u8) -> Result<Self, ConfigError> {
+        let invalid = |reason: &str| ConfigError::Invalid {
+            name: "JWT_ACCESS_SECRETS",
+            reason: reason.into(),
+        };
+        let mut decoding = BTreeMap::new();
+        let mut signing = None;
+        for entry in raw.split(',').map(str::trim) {
+            let (id, secret) = entry
+                .split_once(':')
+                .ok_or_else(|| invalid("expected comma-separated id:secret entries"))?;
+            let id: u8 = id
+                .parse()
+                .ok()
+                .filter(|id| *id != 0)
+                .ok_or_else(|| invalid("key ids must be integers from 1 to 255"))?;
+            if secret.len() < 32 {
+                return Err(invalid("each secret must be at least 32 bytes"));
+            }
+            if decoding
+                .insert(id, DecodingKey::from_secret(secret.as_bytes()))
+                .is_some()
+            {
+                return Err(invalid("key ids must be unique"));
+            }
+            if decoding.len() > MAX_RETAINED_KEYS {
+                return Err(invalid("at most four signing keys may be configured"));
+            }
+            if id == active {
+                signing = Some(secret.as_bytes());
+            }
+        }
+        let signing = signing.ok_or_else(Self::invalid_active)?;
+        Ok(Self::build(signing, Some(active), decoding))
+    }
+
+    fn invalid_active() -> ConfigError {
+        ConfigError::Invalid {
+            name: "JWT_ACCESS_ACTIVE",
+            reason: "must name a key in JWT_ACCESS_SECRETS".into(),
+        }
+    }
+
+    fn build(secret: &[u8], id: Option<u8>, decoding: BTreeMap<u8, DecodingKey>) -> Self {
         let mut validation = Validation::new(Algorithm::HS256);
         validation.set_issuer(&[ISSUER]);
         validation.set_audience(&[AUDIENCE]);
         validation.set_required_spec_claims(&["exp", "sub", "iss", "aud"]);
         validation.leeway = 5;
+        let mut header = Header::new(Algorithm::HS256);
+        header.kid = id.map(|id| id.to_string());
         Self {
             encoding: EncodingKey::from_secret(secret),
-            decoding: DecodingKey::from_secret(secret),
+            header,
+            decoding,
             validation,
         }
     }
@@ -71,12 +157,38 @@ impl TokenKeys {
             iat: now.timestamp(),
             exp: expires_at.timestamp(),
         };
-        let token = encode(&Header::new(Algorithm::HS256), &claims, &self.encoding)?;
+        let token = encode(&self.header, &claims, &self.encoding)?;
         Ok((token, expires_at))
     }
 
     pub fn verify_access(&self, token: &str) -> Result<AccessClaims, JwtError> {
-        decode::<AccessClaims>(token, &self.decoding, &self.validation).map(|data| data.claims)
+        if token.len() > MAX_TOKEN_BYTES {
+            return Err(ErrorKind::InvalidToken.into());
+        }
+        let header = decode_header(token)?;
+        if header.alg != Algorithm::HS256 {
+            return Err(ErrorKind::InvalidAlgorithm.into());
+        }
+        let verify =
+            |key| decode::<AccessClaims>(token, key, &self.validation).map(|data| data.claims);
+        if let Some(kid) = header.kid {
+            let key = kid
+                .parse::<u8>()
+                .ok()
+                .and_then(|id| self.decoding.get(&id))
+                .ok_or(ErrorKind::InvalidToken)?;
+            return verify(key);
+        }
+        // Kidless cookies can outlive a rolling deployment. A known kid never falls back.
+        let mut last = ErrorKind::InvalidSignature.into();
+        for key in self.decoding.values() {
+            match verify(key) {
+                Ok(claims) => return Ok(claims),
+                Err(err) if matches!(err.kind(), ErrorKind::InvalidSignature) => last = err,
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last)
     }
 }
 
@@ -101,6 +213,55 @@ mod tests {
 
     fn keys() -> TokenKeys {
         TokenKeys::new(SECRET)
+    }
+
+    #[test]
+    fn rolling_rotation_accepts_legacy_cookies_then_retires_the_old_key() {
+        let old = "legacy-fixture-secret-for-jwt-tests-1";
+        let next = "rotated-fixture-secret-for-jwt-tests-2";
+        let both = format!("1:{old},2:{next}");
+        let legacy = TokenKeys::new(old.as_bytes());
+        let prepared = TokenKeys::from_keyring(&both, 1).unwrap();
+        let rotated = TokenKeys::from_keyring(&both, 2).unwrap();
+        let retired = TokenKeys::from_keyring(&format!("2:{next}"), 2).unwrap();
+        let user = Uuid::new_v4();
+        let issue = |keys: &TokenKeys| {
+            keys.issue_access(
+                user,
+                Role::Creator,
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                Utc::now(),
+            )
+            .unwrap()
+            .0
+        };
+        let before = issue(&legacy);
+        let staged = issue(&prepared);
+        let after = issue(&rotated);
+        assert_eq!(decode_header(&after).unwrap().kid.as_deref(), Some("2"));
+        assert_eq!(legacy.verify_access(&staged).unwrap().sub, user);
+        assert_eq!(prepared.verify_access(&after).unwrap().sub, user);
+        assert_eq!(rotated.verify_access(&before).unwrap().sub, user);
+        assert_eq!(rotated.verify_access(&staged).unwrap().sub, user);
+        assert_eq!(retired.verify_access(&after).unwrap().sub, user);
+        assert!(retired.verify_access(&before).is_err() && retired.verify_access(&staged).is_err());
+
+        // A token signed by a retained key cannot claim a different version.
+        let claims = legacy.verify_access(&before).unwrap();
+        let mut forged_header = Header::new(Algorithm::HS256);
+        for id in ["2", "99"] {
+            forged_header.kid = Some(id.into());
+            let mismatched = encode(
+                &forged_header,
+                &claims,
+                &EncodingKey::from_secret(old.as_bytes()),
+            )
+            .unwrap();
+            assert!(rotated.verify_access(&mismatched).is_err());
+        }
+        assert!(TokenKeys::from_keyring(&format!("1:{old},1:{next}"), 1).is_err());
+        assert!(TokenKeys::from_keyring(&both, 3).is_err());
     }
 
     #[test]

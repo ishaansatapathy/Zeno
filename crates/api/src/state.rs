@@ -84,7 +84,7 @@ impl AppState {
         passwords: Passwords,
         store: S3Store,
     ) -> Self {
-        let tokens = Arc::new(TokenKeys::new(config.jwt_access_secret.as_bytes()));
+        let tokens = config.jwt_access_keys.clone();
         // The provider comes from configuration, which already refused "fake" in production.
         let payments = config
             .payments

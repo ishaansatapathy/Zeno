@@ -21,7 +21,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use ring::hmac;
 use uuid::Uuid;
 
-use crate::config::{required, ConfigError};
+use crate::config::{keyring_from_env, required, ConfigError};
 
 const LEGACY_PREFIX: &str = "v1.";
 const PREFIX: &str = "v2.";
@@ -77,8 +77,8 @@ impl fmt::Debug for PlaybackSigner {
 
 impl PlaybackSigner {
     pub fn from_env() -> Result<Self, ConfigError> {
-        match std::env::var("PLAYBACK_TOKEN_SECRETS") {
-            Ok(raw) if !raw.trim().is_empty() => {
+        match keyring_from_env("PLAYBACK_TOKEN_SECRETS", "PLAYBACK_TOKEN_SECRETS_FILE")? {
+            Some(raw) => {
                 let active = required("PLAYBACK_TOKEN_ACTIVE")?
                     .trim()
                     .parse::<u8>()
@@ -88,7 +88,7 @@ impl PlaybackSigner {
                     })?;
                 Self::from_keyring(&raw, active)
             }
-            _ => Self::new(&required("PLAYBACK_TOKEN_SECRET")?),
+            None => Self::new(&required("PLAYBACK_TOKEN_SECRET")?),
         }
     }
 

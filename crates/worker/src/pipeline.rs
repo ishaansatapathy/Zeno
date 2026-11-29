@@ -289,7 +289,7 @@ pub async fn process_rest(
         let name = variant.name.clone();
         have.push(variant);
         // The row first, then the master: a master never names a rendition the row does not.
-        if !record_renditions(ctx, video_id, &wrapped, &have).await? {
+        if !record_renditions(ctx, video_id, &key, row.rotation_secs, &have).await? {
             // Deleted, or encoded again with a new key while this was going on.
             return finish_without_work(ctx, job).await;
         }
@@ -596,25 +596,47 @@ fn renditions_json(variants: &[Variant]) -> serde_json::Value {
 }
 
 /// Writes the list of renditions into the video's row, but only while the video is still the one this job
-/// was started for: not deleted, and still under the content key it read (a video encoded again has a new
-/// one, and renditions made under the old key would not play). `false` means it is not.
+/// was started for. A re-wrap changes the envelope but preserves the key used by the segments.
+/// Lock the key before updating the video, in the same order as the first rendition job.
 async fn record_renditions(
     ctx: &Context,
     video_id: Uuid,
-    wrapped_key: &[u8],
+    content_key: &[u8; 16],
+    rotation_secs: Option<i32>,
     variants: &[Variant],
 ) -> Result<bool, JobError> {
+    let mut tx = ctx.db.begin().await?;
+    let current: Option<(Vec<u8>, Option<i32>)> = sqlx::query_as(
+        "select wrapped_key,rotation_secs from video_keys where video_id=$1 for share",
+    )
+    .bind(video_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((wrapped, rotation)) = current else {
+        return Ok(false);
+    };
+    if rotation != rotation_secs {
+        return Ok(false);
+    }
+    let key = ctx.config.vault.open(video_id, &wrapped).map_err(|error| {
+        JobError::permanent(
+            "processing_failed",
+            format!("cannot open the current key: {error}"),
+        )
+    })?;
+    if &key != content_key {
+        return Ok(false);
+    }
     let updated = sqlx::query(
         "update videos set renditions = $2, updated_at = now() \
-         where id = $1 and status = 'ready' and deleted_at is null \
-           and exists (select 1 from video_keys where video_id = $1 and wrapped_key = $3)",
+         where id = $1 and status = 'ready' and deleted_at is null",
     )
     .bind(video_id)
     .bind(renditions_json(variants))
-    .bind(wrapped_key)
-    .execute(&ctx.db)
+    .execute(&mut *tx)
     .await?
     .rows_affected();
+    tx.commit().await?;
     Ok(updated == 1)
 }
 

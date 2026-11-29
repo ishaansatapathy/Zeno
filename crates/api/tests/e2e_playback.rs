@@ -27,11 +27,11 @@ fn ffmpeg() -> String {
     std::env::var("FFMPEG_BIN").unwrap_or_else(|_| "ffmpeg".into())
 }
 
-fn vault() -> KeyVault {
-    KeyVault::from_secret(
-        &base64::engine::general_purpose::STANDARD.encode(*b"e2e-content-key-secret-32-bytes!"),
-    )
-    .unwrap()
+fn vault(active: u8) -> KeyVault {
+    let encoding = base64::engine::general_purpose::STANDARD;
+    let old = encoding.encode(b"e2e-content-key-secret-32-bytes!");
+    let new = encoding.encode(b"different-content-secret-32byte!");
+    KeyVault::from_keyring(&format!("1:{old},2:{new}"), active).unwrap()
 }
 
 async fn serve(router: axum::Router) -> SocketAddr {
@@ -112,7 +112,7 @@ async fn an_uploaded_lecture_plays_end_to_end_and_only_with_a_live_session(pool:
     let signer = PlaybackSigner::new(PLAYBACK_SECRET).unwrap();
     let keys = serve(zeno_keyserver::router(KeyServer {
         db: pool.clone(),
-        vault: vault(),
+        vault: vault(1),
         tokens: signer.clone(),
         client_origin: ORIGIN.parse().unwrap(),
         limiter: KeyLimiter::memory(10_000, 10_000),
@@ -165,7 +165,7 @@ async fn an_uploaded_lecture_plays_end_to_end_and_only_with_a_live_session(pool:
         config: WorkerConfig {
             database_url: String::new(),
             storage: storage_config(),
-            vault: vault(),
+            vault: vault(1),
             ffmpeg_bin: ffmpeg(),
             ffprobe_bin: std::env::var("FFPROBE_BIN").unwrap_or_else(|_| "ffprobe".into()),
             work_dir: scratch.path().join("work"),
@@ -254,6 +254,24 @@ async fn an_uploaded_lecture_plays_end_to_end_and_only_with_a_live_session(pool:
     assert!(
         ok && stderr.trim().is_empty(),
         "playback of the first rendition failed: {stderr}"
+    );
+
+    // A viewer keeps the original signed token and URLs while the stored envelope is replaced.
+    let mut db = pool.acquire().await.unwrap();
+    assert_eq!(
+        zeno_worker::rotation::rewrap(&mut db, &vault(2), 1, |_| {})
+            .await
+            .unwrap(),
+        1
+    );
+    zeno_worker::rotation::retire(&mut db, &vault(2), 1)
+        .await
+        .unwrap();
+    drop(db);
+    let (ok, stderr) = play_with_ffmpeg(&master).await;
+    assert!(
+        ok && stderr.trim().is_empty(),
+        "rewrapping broke the open viewing: {stderr}"
     );
 
     // The rest of the ladder arrives while that viewing is open; the viewing is not disturbed, and

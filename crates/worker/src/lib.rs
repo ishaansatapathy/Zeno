@@ -9,5 +9,6 @@ pub mod ladder;
 pub mod pipeline;
 pub mod preflight;
 pub mod probe;
+pub mod rotation;
 pub mod runner;
 pub mod seal;

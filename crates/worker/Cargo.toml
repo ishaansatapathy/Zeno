@@ -3,6 +3,7 @@ name = "zeno-worker"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+default-run = "worker"
 
 [lib]
 name = "zeno_worker"

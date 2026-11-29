@@ -59,6 +59,7 @@ pub struct StorageConfig {
     pub bucket: String,
     pub access_key: String,
     pub secret_key: String,
+    pub session_token: Option<String>,
     pub path_style: bool,
 }
 
@@ -69,16 +70,44 @@ impl StorageConfig {
             Ok(value) if !value.trim().is_empty() => parse_url("S3_PUBLIC_ENDPOINT", &value)?,
             _ => endpoint.clone(),
         };
+        let (access_key, secret_key, session_token) =
+            credentials_from_lookup(|name| std::env::var(name).ok())?;
         Ok(Self {
             endpoint,
             public_endpoint,
             region: parse_or("S3_REGION", "us-east-1".to_owned())?,
             bucket: required("S3_BUCKET")?,
-            access_key: required("S3_ACCESS_KEY")?,
-            secret_key: required("S3_SECRET_KEY")?,
+            access_key,
+            secret_key,
+            session_token,
             path_style: parse_or("S3_PATH_STYLE", true)?,
         })
     }
+}
+
+fn credentials_from_lookup(
+    get: impl Fn(&str) -> Option<String>,
+) -> Result<(String, String, Option<String>), ConfigError> {
+    let (access, secret, token) = match get("S3_CREDENTIAL_SLOT").as_deref().map(str::trim) {
+        None | Some("current") => ("S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_SESSION_TOKEN"),
+        Some("next") => (
+            "S3_ACCESS_KEY_NEXT",
+            "S3_SECRET_KEY_NEXT",
+            "S3_SESSION_TOKEN_NEXT",
+        ),
+        Some(_) => {
+            return Err(ConfigError::Invalid {
+                name: "S3_CREDENTIAL_SLOT",
+                reason: "must be current or next".into(),
+            })
+        }
+    };
+    let get_value = |name| get(name).filter(|value| !value.trim().is_empty());
+    Ok((
+        get_value(access).ok_or(ConfigError::Missing(access))?,
+        get_value(secret).ok_or(ConfigError::Missing(secret))?,
+        get_value(token),
+    ))
 }
 
 fn parse_url(name: &'static str, raw: &str) -> Result<Url, ConfigError> {
@@ -146,10 +175,16 @@ impl S3Store {
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(60))
             .build()?;
+        let credentials = match &config.session_token {
+            Some(token) => {
+                Credentials::new_with_token(&config.access_key, &config.secret_key, token)
+            }
+            None => Credentials::new(&config.access_key, &config.secret_key),
+        };
         Ok(Self {
             internal: bucket(&config.endpoint)?,
             public: bucket(&config.public_endpoint)?,
-            credentials: Credentials::new(config.access_key.clone(), config.secret_key.clone()),
+            credentials,
             http,
         })
     }
@@ -515,6 +550,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn storage_slots_sign_for_the_same_bucket_with_the_selected_credentials() {
+        let load = |slot| {
+            credentials_from_lookup(|name| {
+                match name {
+                    "S3_CREDENTIAL_SLOT" => Some(slot),
+                    "S3_ACCESS_KEY" => Some("current-access"),
+                    "S3_SECRET_KEY" => Some("current-secret"),
+                    "S3_ACCESS_KEY_NEXT" => Some("next-access"),
+                    "S3_SECRET_KEY_NEXT" => Some("next-secret"),
+                    "S3_SESSION_TOKEN_NEXT" => Some("next-session"),
+                    _ => None,
+                }
+                .map(str::to_owned)
+            })
+        };
+        let make = |slot| {
+            let (access_key, secret_key, session_token) = load(slot).unwrap();
+            let endpoint: Url = "https://store.example.test/".parse().unwrap();
+            S3Store::new(&StorageConfig {
+                endpoint: endpoint.clone(),
+                public_endpoint: endpoint,
+                region: "us-east-1".into(),
+                bucket: "media".into(),
+                access_key,
+                secret_key,
+                session_token,
+                path_style: true,
+            })
+            .unwrap()
+            .presign_get("videos/item", Duration::from_secs(600))
+        };
+        let current = make("current");
+        let next = make("next");
+        assert_eq!(current.path(), next.path());
+        assert!(current
+            .query_pairs()
+            .any(|(key, value)| key == "X-Amz-Credential" && value.starts_with("current-access/")));
+        assert!(next
+            .query_pairs()
+            .any(|(key, value)| key == "X-Amz-Credential" && value.starts_with("next-access/")));
+        assert!(next
+            .query_pairs()
+            .any(|(key, value)| key == "X-Amz-Security-Token" && value == "next-session"));
+        assert!(load("missing").is_err());
+        assert!(matches!(
+            credentials_from_lookup(|name| (name == "S3_CREDENTIAL_SLOT").then(|| "next".into())),
+            Err(ConfigError::Missing("S3_ACCESS_KEY_NEXT"))
+        ));
+    }
+
+    #[test]
     fn config_debug_never_shows_credentials() {
         let config = StorageConfig {
             endpoint: "http://localhost:9000".parse().unwrap(),
@@ -523,10 +609,15 @@ mod tests {
             bucket: "b".into(),
             access_key: "AKIAEXAMPLE".into(),
             secret_key: "super-secret-value".into(),
+            session_token: Some("sensitive-token".into()),
             path_style: true,
         };
         let shown = format!("{config:?}");
-        assert!(!shown.contains("AKIAEXAMPLE") && !shown.contains("super-secret-value"));
+        assert!(
+            !shown.contains("AKIAEXAMPLE")
+                && !shown.contains("super-secret-value")
+                && !shown.contains("sensitive-token")
+        );
     }
 
     #[test]
@@ -538,6 +629,7 @@ mod tests {
             bucket: "zeno".into(),
             access_key: "key".into(),
             secret_key: "secret".into(),
+            session_token: None,
             path_style: true,
         };
         let store = S3Store::new(&config).unwrap();

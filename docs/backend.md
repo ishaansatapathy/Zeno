@@ -757,6 +757,21 @@ An account may have `MAX_CONCURRENT_STREAMS` (default 2) sessions open. A screen
 
 Playback and key responses are private, `no-store`, and carry `Referrer-Policy: no-referrer`; request tracing records paths but never query strings, so playback tokens are not written to application logs. For zero-downtime secret rotation, configure the versioned `PLAYBACK_TOKEN_SECRETS` and `CONTENT_KEY_SECRETS` keyrings documented in `.env.example`: new material uses the active version while retained versions continue to verify/open existing sessions and videos.
 
+### Secret rotation
+
+`key-rotation` is a worker package binary. Its `status` command counts wrapped keys by version,
+`rewrap [batch-size]` authenticates and updates older envelopes in restartable transactions, and
+`retire <version>` records the database fence once zero wrappers still use that version.
+Re-wrapping preserves each video's content key and segment periods. The worker verifies the
+content key when publishing renditions, so changing its envelope alone leaves the job valid.
+
+Access JWTs use `JWT_ACCESS_SECRETS` and `JWT_ACCESS_ACTIVE` during rotation. Retained keys
+also verify legacy cookies, and the refresh session works across signing-key changes. The
+content, playback, and JWT keyrings can be projected from a secret manager using their
+`*_SECRETS_FILE` settings. The API and worker switch storage signing credentials through
+`S3_CREDENTIAL_SLOT`, with both credentials kept active at the provider through the presigned
+URL lifetime. The local operator runbook covers rollout, retirement, backups, and rollback.
+
 The watermark (`name · phone or email · session code`) is for the player to draw over the video and keep moving; it is what makes a screen recording traceable to an account and a session.
 
 ### Playback measurements

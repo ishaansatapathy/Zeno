@@ -302,7 +302,7 @@ pub async fn play(
         state,
         target.recording_id,
         crate::views::viewer_id(
-            &state.config.jwt_access_secret,
+            &state.config.share_view_secret,
             ctx.ip,
             ctx.user_agent.as_deref(),
         ),

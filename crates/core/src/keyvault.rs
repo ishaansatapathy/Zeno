@@ -18,7 +18,7 @@ use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
 use ring::rand::{SecureRandom, SystemRandom};
 use uuid::Uuid;
 
-use crate::config::{required, ConfigError};
+use crate::config::{keyring_from_env, required, ConfigError};
 
 pub const CONTENT_KEY_LEN: usize = 16;
 const TAG_LEN: usize = 16;
@@ -49,8 +49,8 @@ impl fmt::Debug for KeyVault {
 impl KeyVault {
     /// Reads the versioned keyring when configured, falling back to the legacy single secret.
     pub fn from_env() -> Result<Self, ConfigError> {
-        match std::env::var("CONTENT_KEY_SECRETS") {
-            Ok(raw) if !raw.trim().is_empty() => {
+        match keyring_from_env("CONTENT_KEY_SECRETS", "CONTENT_KEY_SECRETS_FILE")? {
+            Some(raw) => {
                 let active = required("CONTENT_KEY_ACTIVE")?
                     .trim()
                     .parse::<u8>()
@@ -60,7 +60,7 @@ impl KeyVault {
                     })?;
                 Self::from_keyring(&raw, active)
             }
-            _ => Self::from_secret(&required("CONTENT_KEY_SECRET")?),
+            None => Self::from_secret(&required("CONTENT_KEY_SECRET")?),
         }
     }
 
@@ -120,6 +120,10 @@ impl KeyVault {
 
     pub fn active_version(&self) -> u8 {
         self.active
+    }
+
+    pub fn has_version(&self, version: u8) -> bool {
+        self.keys.contains_key(&version)
     }
 
     pub fn seal(

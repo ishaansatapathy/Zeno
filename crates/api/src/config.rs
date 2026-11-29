@@ -1,9 +1,12 @@
+use std::sync::Arc;
+
 use url::Url;
 
+use crate::auth::tokens::TokenKeys;
 use crate::invoices::InvoicesConfig;
 use crate::ledger::LedgerConfig;
 use crate::payments::PaymentsConfig;
-use zeno_core::config::{parse_or, required, Config, ConfigError};
+use zeno_core::config::{keyring_from_env, parse_or, required, Config, ConfigError};
 use zeno_core::playback::PlaybackSigner;
 use zeno_core::storage::StorageConfig;
 
@@ -14,7 +17,8 @@ pub struct ApiConfig {
     /// Browser extensions allowed to call the API as the person using them, each as
     /// `chrome-extension://<id>`. Empty by default: nothing but the web app is.
     pub extension_origins: Vec<String>,
-    pub jwt_access_secret: String,
+    pub jwt_access_keys: Arc<TokenKeys>,
+    pub share_view_secret: String,
     pub cookie_secure: bool,
     pub trusted_proxy_hops: usize,
     pub storage: StorageConfig,
@@ -58,7 +62,19 @@ impl ApiConfig {
             Ok(raw) => parse_extension_origins(&raw)?,
             Err(_) => Vec::new(),
         };
-        let jwt_access_secret = required("JWT_ACCESS_SECRET")?;
+        let jwt_ring = keyring_from_env("JWT_ACCESS_SECRETS", "JWT_ACCESS_SECRETS_FILE")?;
+        let jwt_access_keys = Arc::new(TokenKeys::from_lookup(|name| {
+            if name == "JWT_ACCESS_SECRETS" {
+                jwt_ring.clone()
+            } else {
+                std::env::var(name).ok()
+            }
+        })?);
+        let share_view_secret = std::env::var("SHARE_VIEW_SECRET")
+            .ok()
+            .filter(|secret| !secret.trim().is_empty())
+            .or_else(|| std::env::var("JWT_ACCESS_SECRET").ok())
+            .ok_or(ConfigError::Missing("SHARE_VIEW_SECRET"))?;
         let cookie_secure = parse_or("COOKIE_SECURE", false)?;
         let trusted_proxy_hops = parse_or("TRUSTED_PROXY_HOPS", 0usize)?;
         let storage = StorageConfig::from_env()?;
@@ -110,9 +126,9 @@ impl ApiConfig {
             });
         }
 
-        if jwt_access_secret.len() < 32 {
+        if share_view_secret.len() < 32 {
             return Err(ConfigError::Invalid {
-                name: "JWT_ACCESS_SECRET",
+                name: "SHARE_VIEW_SECRET",
                 reason: "must be at least 32 bytes".into(),
             });
         }
@@ -150,7 +166,8 @@ impl ApiConfig {
             core,
             client_origin,
             extension_origins,
-            jwt_access_secret,
+            jwt_access_keys,
+            share_view_secret,
             cookie_secure,
             trusted_proxy_hops,
             storage,
