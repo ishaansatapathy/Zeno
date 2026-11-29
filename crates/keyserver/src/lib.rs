@@ -57,6 +57,7 @@ pub fn fetch_cap(rotation_secs: Option<i32>, duration_secs: Option<i32>) -> i32 
 }
 const MINUTE: Duration = Duration::from_secs(60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const VIDEO_MISMATCH_NOTICE_AT: u64 = 5;
 
 pub struct KeyServerConfig {
     pub env: Environment,
@@ -165,7 +166,17 @@ impl KeyLimiter {
     }
 
     async fn hit(&self, key: &str, limit: u64, window: Duration) -> Result<(), LimitError> {
-        let (count, ttl_ms) = match self.backend.as_ref() {
+        let (count, ttl_ms) = self.increment(key, window).await?;
+        if count > limit {
+            return Err(LimitError::Exceeded(
+                u64::try_from(ttl_ms).unwrap_or(1).div_ceil(1_000).max(1),
+            ));
+        }
+        Ok(())
+    }
+
+    async fn increment(&self, key: &str, window: Duration) -> Result<(u64, i64), LimitError> {
+        Ok(match self.backend.as_ref() {
             LimiterBackend::Redis { conn, script } => {
                 let mut conn = conn.as_ref().clone();
                 script
@@ -182,17 +193,21 @@ impl KeyLimiter {
                 if entry.1 <= now {
                     *entry = (0, now + window);
                 }
-                entry.0 += 1;
+                entry.0 = entry.0.saturating_add(1);
                 let ttl = entry.1.saturating_duration_since(now).as_millis();
                 (entry.0, i64::try_from(ttl).unwrap_or(i64::MAX))
             }
-        };
-        if count > limit {
-            return Err(LimitError::Exceeded(
-                u64::try_from(ttl_ms).unwrap_or(1).div_ceil(1_000).max(1),
-            ));
+        })
+    }
+
+    async fn note_video_mismatch(&self, session: Uuid, video: Uuid) {
+        if let Ok((VIDEO_MISMATCH_NOTICE_AT, _)) = self
+            .increment(&format!("key:anomaly:video_mismatch:{session}"), MINUTE)
+            .await
+        {
+            tracing::warn!(signal = "key_video_mismatch", session_id = %session, video_id = %video,
+                count = VIDEO_MISMATCH_NOTICE_AT, "signed key requests repeatedly named a different video");
         }
-        Ok(())
     }
 }
 
@@ -201,6 +216,9 @@ fn limit_bucket(ip: Option<IpAddr>) -> String {
         None => "unknown".into(),
         Some(IpAddr::V4(ip)) => ip.to_string(),
         Some(IpAddr::V6(ip)) => {
+            if let Some(v4) = ip.to_ipv4_mapped() {
+                return v4.to_string();
+            }
             let s = ip.segments();
             format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
         }
@@ -314,8 +332,9 @@ fn denied() -> Response {
 struct Granted {
     key_fetches: i32,
     wrapped_key: Vec<u8>,
-    rotation_secs: Option<i32>,
-    duration_seconds: Option<i32>,
+    period_valid: bool,
+    exhausted: bool,
+    retry_secs: i64,
 }
 
 /// Every answer to the web app's own pages (a refusal as much as a key) says that page may read it. Without
@@ -374,7 +393,13 @@ async fn key_answer(
     };
     let claims = match state.tokens.verify(&token, Utc::now()) {
         Ok(claims) if claims.video_id == video_id => claims,
-        Ok(_) => return denied(),
+        Ok(claims) => {
+            state
+                .limiter
+                .note_video_mismatch(claims.session_id, claims.video_id)
+                .await;
+            return denied();
+        }
         Err(err) => {
             tracing::debug!(%err, %video_id, "key token refused");
             return denied();
@@ -395,8 +420,9 @@ async fn key_answer(
 
     let granted: Option<Granted> = match sqlx::query_as(
         "with candidate as materialized ( \
-             select s.id, k.wrapped_key, k.rotation_secs, v.duration_seconds, case \
-                 when s.expires_at <= now() then 'expired' \
+             select s.id, k.wrapped_key, k.rotation_secs, s.key_fetches, s.expires_at, v.duration_seconds, \
+                    ((greatest(v.duration_seconds,0)::bigint+1)/greatest(k.rotation_secs,1)) as last_period, case \
+                 when s.expires_at <= clock_timestamp() then 'expired' \
                  when v.deleted_at is not null then 'video_deleted' \
                  when v.status <> 'ready' then 'access_revoked' \
                  else playback_access_state(s.user_id, s.video_id, s.share_link_id) \
@@ -405,17 +431,31 @@ async fn key_answer(
              join videos v on v.id=s.video_id \
              join video_keys k on k.video_id=s.video_id \
              where s.id=$1 and s.user_id is not distinct from $2 and s.video_id=$3 and s.ended_at is null \
+             for no key update of s \
+         ), checked as materialized ( \
+             select c.*, (c.key_fetches >= least(2147483647, $4::bigint+ \
+                        case when c.rotation_secs is null then 0 else (c.last_period+1)*$5::bigint end)) as exhausted, \
+                    ((c.rotation_secs is null and $6::bigint is null) or \
+                     (c.rotation_secs is not null and $6 is not null and \
+                      (c.duration_seconds is null or $6<=c.last_period))) as period_valid \
+             from candidate c \
          ), ended as ( \
              update playback_sessions s set ended_at=now(), end_reason=c.access_state \
              from candidate c where s.id=c.id and c.access_state <> 'allowed' \
+         ), charged as ( \
+             update playback_sessions s set last_seen_at=clock_timestamp(), key_fetches=s.key_fetches+1 \
+             from checked c where s.id=c.id and c.access_state='allowed' and c.period_valid and not c.exhausted \
          ) \
-         update playback_sessions s set last_seen_at=now(), key_fetches=s.key_fetches+1 \
-         from candidate c where s.id=c.id and c.access_state='allowed' \
-         returning s.key_fetches, c.wrapped_key, c.rotation_secs, c.duration_seconds",
+         select key_fetches,wrapped_key,period_valid,exhausted, \
+                greatest(1,ceil(extract(epoch from expires_at-clock_timestamp())))::bigint as retry_secs \
+         from checked where access_state='allowed'",
     )
     .bind(claims.session_id)
     .bind(claims.account())
     .bind(video_id)
+    .bind(i64::from(MAX_KEY_FETCHES_PER_SESSION))
+    .bind(i64::from(KEY_FETCHES_PER_PERIOD))
+    .bind(period.map(i64::from))
     .fetch_optional(&state.db)
     .await
     {
@@ -429,9 +469,13 @@ async fn key_answer(
         tracing::debug!(session_id = %claims.session_id, %video_id, "no open session for key request");
         return denied();
     };
-    if granted.key_fetches > fetch_cap(granted.rotation_secs, granted.duration_seconds) {
-        tracing::warn!(session_id = %claims.session_id, user_id = %claims.user_id, fetches = granted.key_fetches, "key fetch limit hit");
-        return refuse(StatusCode::TOO_MANY_REQUESTS, "too_many_key_requests");
+    if !granted.period_valid {
+        tracing::debug!(session_id = %claims.session_id, %video_id, ?period, "key request for a period the video does not have");
+        return denied();
+    }
+    if granted.exhausted {
+        tracing::warn!(signal = "key_session_budget", session_id = %claims.session_id, %video_id, fetches = granted.key_fetches, "key fetch limit hit");
+        return limited(granted.retry_secs as u64);
     }
     let content_key = match state.vault.open(video_id, &granted.wrapped_key) {
         Ok(key) => key,
@@ -443,20 +487,9 @@ async fn key_answer(
     };
     // A rotated video is only ever given a period's key, and an older one only its whole key: asking the
     // wrong way round is a player (or a person) that does not know what it is playing.
-    let key = match (granted.rotation_secs, period) {
-        (None, None) => content_key,
-        (Some(rotation), Some(period))
-            if granted
-                .duration_seconds
-                .is_none_or(|duration| period <= last_period(duration, rotation)) =>
-        {
-            period_key(&content_key, video_id, period)
-        }
-        _ => {
-            tracing::info!(session_id = %claims.session_id, %video_id, ?period, rotated = granted.rotation_secs.is_some(), "key request for a period the video does not have");
-            return denied();
-        }
-    };
+    let key = period.map_or(content_key, |period| {
+        period_key(&content_key, video_id, period)
+    });
 
     let mut response = (
         [

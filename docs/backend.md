@@ -862,3 +862,8 @@ use their native IPv4 bucket. The backstop fails open during a counter-store out
 shared networks and outages do not take the API offline. Existing account, session, and other
 tighter handler budgets still apply, including their own fail modes. Liveness, readiness and
 CORS preflight are exempt. Refusals include a `Retry-After` header.
+
+The key server keeps its address, viewer and playback-session budgets. A request for an invalid
+period or for an exhausted session does not extend liveness or spend another session fetch.
+An exhausted session returns `Retry-After` based on that session's expiry. Repeated signed
+requests that name another video emit a structured signal on the fifth mismatch in a minute.

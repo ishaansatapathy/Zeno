@@ -383,7 +383,16 @@ db_test! {
         assert_eq!(get(&app, &s.url(), Some(ORIGIN)).await.status, StatusCode::OK);
         let reply = get(&app, &s.url(), Some(ORIGIN)).await;
         assert_eq!(reply.status, StatusCode::TOO_MANY_REQUESTS);
+        assert!(reply.headers[header::RETRY_AFTER].to_str().unwrap().parse::<i64>().unwrap() > 0);
         assert!(!reply.body.windows(16).any(|w| w == KEY));
+        let (fetches, seen): (i32, DateTime<Utc>) = sqlx::query_as(
+            "select key_fetches,last_seen_at from playback_sessions where id=$1"
+        ).bind(s.session).fetch_one(&pool).await.unwrap();
+        assert_eq!(fetches, MAX_KEY_FETCHES_PER_SESSION);
+        assert_eq!(get(&app, &s.url(), Some(ORIGIN)).await.status, StatusCode::TOO_MANY_REQUESTS);
+        let after: DateTime<Utc> = sqlx::query_scalar("select last_seen_at from playback_sessions where id=$1")
+            .bind(s.session).fetch_one(&pool).await.unwrap();
+        assert_eq!(seen, after);
     }
 }
 
