@@ -149,6 +149,19 @@ pub async fn ingest(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(denied)?;
+    // A recorded withdrawal stops optional QoE events while the session remains valid for
+    // access, progress and security. Unset choices retain the existing operational baseline.
+    if let Some(account) = claims.account() {
+        let allowed: Option<bool> = sqlx::query_scalar(
+            "select analytics from consents where user_id=$1 order by id desc limit 1",
+        )
+        .bind(account)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if allowed == Some(false) {
+            return Ok(());
+        }
+    }
     batch.events.sort_unstable_by_key(|event| event.seq);
     let now: DateTime<Utc> = sqlx::query_scalar("select clock_timestamp()")
         .fetch_one(&mut *tx)

@@ -25,6 +25,7 @@ pub mod outbox;
 pub mod payments;
 pub mod payouts;
 pub mod playback;
+pub mod privacy;
 pub mod profiles;
 pub mod progress;
 pub mod quota;
@@ -105,7 +106,8 @@ pub fn build_app(state: AppState) -> Router {
             enrollments::routes::me_router()
                 .merge(profiles::routes::me_router())
                 .merge(progress::routes::me_router())
-                .merge(quota::routes::me_router()),
+                .merge(quota::routes::me_router())
+                .merge(privacy::routes::me_router()),
         )
         .nest("/v1/lessons", courses::lessons::routes::item_router())
         .nest("/v1/videos", videos::routes::router())

@@ -900,3 +900,17 @@ lookup provider.
 Creators get a score calculated from lesson starts in their own course. Administrators get
 the account-level score. Both APIs return only the score. The CSV and the support account
 view omit it. Scores are for human review and take no automatic action.
+## Privacy settings and exports
+
+Signed-in accounts review the current notices and save separate playback analytics and
+marketing choices in Settings. An explicit playback analytics opt-out suppresses future
+signed-in playback quality events. Playback access, progress and security processing continue.
+Accounts with unset choices and anonymous viewers retain the existing telemetry behavior.
+
+The API queues one personal data export per account. A polling task claims its row, writes an
+allowlisted JSON snapshot to private object storage and queues a link to Settings by email.
+Download requires a signed-in request from the same account. The URL lasts at most five minutes.
+The archive expires seven days after the request and is removed by a retryable storage sweep.
+Allow `private/exports/` only through authenticated storage requests. CDN deployments must
+forward the full signature and honor the private cache directive. Storage deployments with
+versioning must also expire historical archive versions.

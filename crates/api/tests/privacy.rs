@@ -1,0 +1,188 @@
+mod common;
+
+use axum::http::{header, Method, StatusCode};
+use common::*;
+use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
+use zeno_api::privacy::{exports, routes};
+
+fn choices(analytics: bool, marketing: bool) -> serde_json::Value {
+    json!({
+        "privacy_version": routes::PRIVACY_VERSION, "terms_version": routes::TERMS_VERSION,
+        "analytics": analytics, "marketing_email": marketing
+    })
+}
+
+#[sqlx::test(migrator = "zeno_core::db::MIGRATOR")]
+async fn consent_retries_are_idempotent_and_withdrawal_stops_new_qoe_events(pool: PgPool) {
+    let app = app(pool.clone());
+    let owner = signup_creator(&app, "privacy-owner@example.com").await;
+    let video = media::ready_video(&app, &owner, &pool).await;
+    let started = app
+        .post(&format!("/v1/videos/{video}/play"))
+        .jar(&owner)
+        .send()
+        .await;
+    assert_eq!(started.status, StatusCode::CREATED);
+    let session = started.body["playback"]["session_id"].as_str().unwrap();
+    let token = started.body["playback"]["playlist_url"]
+        .as_str()
+        .unwrap()
+        .split_once("?t=")
+        .unwrap()
+        .1;
+    let batch = |seq| {
+        app.post(&format!("/v1/play/{session}/events"))
+            .json(json!({"token": token, "events": [{"seq": seq, "kind": "play_start"}]}))
+            .send()
+    };
+    let save = |analytics, marketing| {
+        app.req(Method::PUT, "/v1/me/consents")
+            .jar(&owner)
+            .json(choices(analytics, marketing))
+            .send()
+    };
+    let outdated = app
+        .req(Method::PUT, "/v1/me/consents")
+        .jar(&owner)
+        .json(json!({
+            "privacy_version": "outdated", "terms_version": routes::TERMS_VERSION,
+            "analytics": true, "marketing_email": false
+        }))
+        .send()
+        .await;
+    assert_eq!(outdated.code(), "notice_changed");
+    let (first, retry) = tokio::join!(save(true, false), save(true, false));
+    for reply in [first, retry] {
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.body["current"]["analytics"], true);
+        assert_eq!(reply.body["current"]["marketing_email"], false);
+    }
+    assert_eq!(count(&pool, "select count(*) from consents").await, 1);
+    assert_eq!(batch(1).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(save(false, true).await.body["current"]["analytics"], false);
+    assert_eq!(batch(2).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(count(&pool, "select count(*) from consents").await, 2);
+    let sequences: Vec<i32> =
+        sqlx::query_scalar("select seq from playback_events where session_id=$1 order by seq")
+            .bind(Uuid::parse_str(session).unwrap())
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(sequences, [1]);
+}
+
+#[sqlx::test(migrator = "zeno_core::db::MIGRATOR")]
+async fn export_is_owner_scoped_downloadable_once_ready_and_removed_at_expiry(pool: PgPool) {
+    let app = app(pool.clone());
+    let owner = signup_verified(&app, "privacy-export@example.com").await;
+    let other = signup_verified(&app, "privacy-other@example.com").await;
+    app.settle().await;
+    let request = || app.post("/v1/me/export").jar(&owner).send();
+    let (first, retry) = tokio::join!(request(), request());
+    assert_eq!(first.status, StatusCode::ACCEPTED, "{:?}", first.body);
+    assert_eq!(retry.body["id"], first.body["id"]);
+    let id = Uuid::parse_str(first.body["id"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        app.get("/v1/me/export/download")
+            .jar(&owner)
+            .send()
+            .await
+            .code(),
+        "export_not_ready"
+    );
+    let before = app.mailer.sent().len();
+    let offline = app_with_tweaked_config(pool.clone(), |config| {
+        config.storage.endpoint = "http://127.0.0.1:1".parse().unwrap();
+    });
+    assert!(exports::run_once(&offline.state).await.unwrap());
+    assert_eq!(
+        count(&pool, "select attempts::bigint from account_exports").await,
+        1
+    );
+    assert_eq!(app.mailer.sent().len(), before);
+    sqlx::query("update account_exports set next_attempt_at=now() where id=$1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (one, two) = tokio::join!(exports::run_once(&app.state), exports::run_once(&app.state));
+    assert_ne!(one.unwrap(), two.unwrap());
+    app.settle().await;
+    assert_eq!(app.mailer.sent().len(), before + 1);
+    let mail = app.mailer.sent().pop().unwrap();
+    assert_eq!(mail.to, "privacy-export@example.com");
+    assert!(mail.text.contains("/settings#privacy"));
+    assert!(!mail.text.contains("X-Amz-"));
+
+    assert_eq!(
+        app.get("/v1/me/export").jar(&other).send().await.body["export"],
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        app.get("/v1/me/export/download")
+            .jar(&other)
+            .send()
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        app.get("/v1/me/export/download").send().await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let link = app.get("/v1/me/export/download").jar(&owner).send().await;
+    assert_eq!(link.status, StatusCode::OK, "{:?}", link.body);
+    assert_eq!(link.headers[header::CACHE_CONTROL], "private, no-store");
+    assert_eq!(link.body["expires_in_seconds"], 300);
+    let url = link.body["download_url"].as_str().unwrap();
+    let mut unsigned = url::Url::parse(url).unwrap();
+    unsigned.set_query(None);
+    assert!(!reqwest::get(unsigned).await.unwrap().status().is_success());
+    let response = reqwest::get(url).await.unwrap().error_for_status().unwrap();
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    assert!(response.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .unwrap()
+        .contains("attachment"));
+    let archive: serde_json::Value =
+        serde_json::from_slice(&response.bytes().await.unwrap()).unwrap();
+    assert_eq!(archive["account"]["email"], "privacy-export@example.com");
+    assert!(!archive["sessions"].as_array().unwrap().is_empty());
+    let serialized = archive.to_string();
+    for private in [
+        "privacy-other@example.com",
+        "password_hash",
+        "refresh_token_hash",
+        "token_hash",
+    ] {
+        assert!(!serialized.contains(private));
+    }
+
+    sqlx::query("update account_exports set requested_at=now()-interval '8 days', expires_at=now()-interval '1 day', next_attempt_at=now() where id=$1")
+        .bind(id).execute(&pool).await.unwrap();
+    assert_eq!(
+        app.get("/v1/me/export/download")
+            .jar(&owner)
+            .send()
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert!(exports::purge_expired(&app.state).await.unwrap());
+    assert!(app
+        .state
+        .store
+        .head(&exports::key(id))
+        .await
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        count(&pool, "select count(*) from account_exports").await,
+        0
+    );
+}

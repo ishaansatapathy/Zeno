@@ -10,6 +10,7 @@ import { checkName, checkNewPassword } from "@/components/auth/validate";
 import { api, type Schemas } from "@/lib/api/client";
 import { formatBytes, percentUsed } from "@/lib/bytes";
 import { useSession } from "@/lib/session";
+import { PrivacySettings } from "./PrivacySettings";
 
 /** One box on the page: a heading, what it is for, and the thing itself. */
 function Panel({ id, title, intro, children }: { id: string; title: string; intro: string; children: ReactNode }) {
@@ -225,6 +226,9 @@ export function Settings() {
         </Panel>
         <Panel id="password-heading" title="Password" intro="Changing it signs you out everywhere, on every device, so anyone else who had it or had your session is out too. You sign in again with the new one.">
           <PasswordForm />
+        </Panel>
+        <Panel id="privacy" title="Privacy" intro="Review your account choices and download a copy of your personal data.">
+          <PrivacySettings />
         </Panel>
       </div>
     </>

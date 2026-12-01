@@ -181,6 +181,16 @@ pub mod policies {
         rule: Rule::per_minute(6),
         fail: Fail::Closed,
     };
+    pub const PRIVACY_EXPORT: Policy = Policy {
+        name: "privacy_export",
+        rule: Rule::per_hour(6),
+        fail: Fail::Closed,
+    };
+    pub const CONSENT_WRITE: Policy = Policy {
+        name: "consent_write",
+        rule: Rule::per_minute(15),
+        fail: Fail::Closed,
+    };
     /// Asking for or cancelling a payout, per account.
     pub const PAYOUT_ACTION: Policy = Policy {
         name: "payout_action",

@@ -438,14 +438,48 @@ impl S3Store {
         bytes: Vec<u8>,
         content_type: &str,
     ) -> Result<(), StorageError> {
+        self.put_bytes_with_metadata(key, bytes, content_type, &[])
+            .await
+    }
+
+    pub async fn put_private_json(&self, key: &str, bytes: Vec<u8>) -> Result<(), StorageError> {
+        self.put_bytes_with_metadata(
+            key,
+            bytes,
+            "application/json",
+            &[
+                ("cache-control", "private, no-store"),
+                (
+                    "content-disposition",
+                    "attachment; filename=zeno-personal-data.json",
+                ),
+            ],
+        )
+        .await
+    }
+
+    async fn put_bytes_with_metadata(
+        &self,
+        key: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+        metadata: &[(&'static str, &'static str)],
+    ) -> Result<(), StorageError> {
         let mut action = PutObject::new(&self.internal, Some(&self.credentials), key);
         action
             .headers_mut()
             .insert("content-type", content_type.to_owned());
-        let response = self
+        for &(name, value) in metadata {
+            action.headers_mut().insert(name, value.to_owned());
+        }
+        let mut request = self
             .http
             .put(action.sign(SIGNED_URL_TTL))
-            .header("content-type", content_type)
+            .header("content-type", content_type);
+        for &(name, value) in metadata {
+            request = request.header(name, value);
+        }
+        let response = request
             .body(bytes)
             .timeout(Duration::from_secs(120))
             .send()

@@ -20,6 +20,7 @@ Thumbs.db
 docs/DAILY_PLAN.md
 docs/Zeno_Product_and_Technical_Plan.pdf
 docs/runbooks/rotation.md
+docs/compliance/
 
 # Playwright output
 web/e2e/.logs/

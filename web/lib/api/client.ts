@@ -159,6 +159,13 @@ export function createApi(options: ClientOptions = {}) {
         call(() => client.POST("/v1/auth/change-password", { body: { current_password: currentPassword, new_password: newPassword } })),
     },
     /** What a signed-in person can see about their own account. */
+    privacy: {
+      consents: () => call(() => client.GET("/v1/me/consents")),
+      saveConsents: (body: Schemas["ConsentRequest"]) => call(() => client.PUT("/v1/me/consents", { body })),
+      exportStatus: () => call(() => client.GET("/v1/me/export")),
+      requestExport: () => call(() => client.POST("/v1/me/export")),
+      downloadExport: () => call(() => client.GET("/v1/me/export/download")),
+    },
     account: {
       storage: () => call(() => client.GET("/v1/me/storage")),
     },
