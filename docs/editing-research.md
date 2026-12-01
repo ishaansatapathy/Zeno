@@ -308,10 +308,22 @@ keep the numbers next to the recipe.
 | --- | --- | --- | --- |
 | u2net_human_seg (via rembg) | CPU | 1.9 fps | mean 0.997, min 0.989 |
 | u2net_human_seg (via rembg) | RTX 4050 GPU | **7.0 fps** (144 ms a frame) | mean 0.997, min 0.989 |
+| BiRefNet portrait (via rembg, ONNX) | RTX 4050 GPU | **0.1 fps** (17.7 s a frame) | mean 0.997, min 0.988 |
+| MediaPipe selfie segmenter | CPU only | **82.8 fps** (12 ms a frame) | mean 0.998, min 0.994 |
+| MediaPipe selfie multiclass | CPU only | 7.1 fps (140 ms a frame) | mean 0.993, min 0.975 |
 
 Looked at by eye on frames: the head and shoulders are found and a word placed behind the head is hidden by it, as in
 Orion's Layercut. The silhouette is **coarse**: the torso is one smooth blob and the hair edge has no strands. That
 is enough for a big word that only the head crosses, and not enough for glow or sharp cut-outs on hair. The GPU is
 only 3.7 times faster than the CPU because the work around the model (resizing, copying) runs on the CPU. At this
 speed a 30 s clip at 30 fps takes about two minutes; an hour of footage would be far too slow, so long-form needs the
-matte only where a style uses it. A finer model (BiRefNet portrait) is being tried.
+matte only where a style uses it.
+
+**What the later rows say.** BiRefNet was far too slow through ONNX on this 6 GB card (the 928 MB model probably does not
+fit comfortably; not investigated) and looked no better than u2net on this clip. **MediaPipe's selfie segmenter is about
+12 times faster than u2net on the CPU alone and slightly steadier frame to frame**, and it is built to run in a browser.
+By eye its silhouette is as good as u2net's around the head, with a few soft grey patches low in the torso. That is
+fine for a word behind the head and not yet for hands, glow or sharp cut-outs. Cautions: one clip, one camera, good
+light, one person; the speed is this laptop's CPU, not a user's. The mask edge smoothness and hand cases are untested.
+Decision for now: use MediaPipe's fast segmenter for the word-behind-head primitive and the on-device path, keep a finer
+model for cut-outs where speed matters less, and test both on more footage before choosing.
