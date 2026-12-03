@@ -5,7 +5,12 @@ the work and we do not pay for it**, and what we do pay for, how that grows, and
 promise. The server side (API, hosting, share links) is in [backend.md](backend.md) and the idea
 behind it is in the [README](../README.md). This document is the other half: the client.
 
-Status: design, not built. Numbers marked *target* are what we will hold ourselves to; numbers marked
+Status: the browser editor has a first implementation at `/studio` for creator and admin accounts.
+Import a local video, apply auto grade or generate a first draft with Gemini or OpenAI, revise cues,
+and export locally. A project file saves the edit and stills. Reopen it after importing the original
+video. Raw footage stays in the browser for local editing. Cloud planning sends the material described
+beside the button directly to the selected provider and keeps the user-provided key in page memory.
+The rest of this document describes the planned studio. Numbers marked *target* are what we will hold ourselves to; numbers marked
 *measured* come from the running system; anything else is an assumption and says so.
 
 ## 1. The principle

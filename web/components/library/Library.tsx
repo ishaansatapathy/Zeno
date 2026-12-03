@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { Notice } from "@/components/auth/controls";
@@ -43,6 +44,11 @@ export function Library() {
           <em className="metal">library.</em>
         </span>
       </h1>
+      {(session.user.role === "creator" || session.user.role === "admin") && (
+        <Link href="/studio" className="caps fillup mt-5 inline-flex border border-line px-4 py-3 text-paper min-[400px]:hidden">
+          Open Studio
+        </Link>
+      )}
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-4">
         <div role="group" aria-label="Show recordings made by" className="flex flex-wrap gap-px border border-line-hi bg-line-hi">

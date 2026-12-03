@@ -68,6 +68,12 @@ export function AppFrame({ children }: { children: ReactNode }) {
               Courses
             </Link>
           )}
+          {(user.role === "creator" || user.role === "admin") && (
+            <Link href="/studio" aria-current={pathname === "/studio" ? "page" : undefined}
+              className="caps fillup hidden items-center border-l border-line px-2.5 text-paper/80 min-[400px]:flex sm:px-5">
+              Studio
+            </Link>
+          )}
           <Link
             href="/team"
             aria-current={pathname.startsWith("/team") ? "page" : undefined}
