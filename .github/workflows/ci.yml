@@ -79,9 +79,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # 0009 replaced an unused pre-production placeholder. From 0010 onward migrations are
       # expand-only so an old binary can run while a new release rolls out.
+      # 0035 and 0036 are already applied and cannot change. Each has one `drop table` that prunes a daily playback-event
+      # partition after its retention window, by name, at run time; it drops nothing a release depends on. They are
+      # exempt by file name, so every other migration, new ones included, is still checked in full.
       - name: Reject destructive forward migrations
         run: |
-          if grep -Eini '\b(drop[[:space:]]+(table|column)|rename[[:space:]]+(table|column))\b' deploy/migrations/00[1-9][0-9]_*.sql 2>/dev/null; then
+          files=$(ls deploy/migrations/00[1-9][0-9]_*.sql | grep -vE '/(0035_playback_events|0036_analytics_rollups)\.sql$')
+          if grep -Eini '\b(drop[[:space:]]+(table|column)|rename[[:space:]]+(table|column))\b' $files 2>/dev/null; then
             echo 'Use an expand/contract migration; destructive DDL is not allowed in this release.'
             exit 1
           fi
