@@ -82,17 +82,15 @@ fn link(state: &AppState, path: &str, token: &str) -> String {
 }
 
 async fn issue_token(
-    state: &AppState,
+    tx: &mut sqlx::PgConnection,
     user_id: Uuid,
     purpose: TokenPurpose,
     ttl: Duration,
 ) -> Result<String, ApiError> {
     let raw = tokens::generate_opaque_token();
     let hash = tokens::hash_opaque_token(&raw);
-    let mut tx = state.db.begin().await?;
     repo::invalidate_auth_tokens(&mut *tx, user_id, purpose).await?;
     repo::insert_auth_token(&mut *tx, user_id, purpose, &hash, Utc::now() + ttl).await?;
-    tx.commit().await?;
     Ok(raw)
 }
 
@@ -113,12 +111,11 @@ pub(crate) async fn queue_verification(
     user: Uuid,
     to: &str,
 ) -> Result<(), ApiError> {
+    if !repo::lock_unerased_user(tx, user).await? {
+        return Ok(());
+    }
     let ttl = Duration::hours(VERIFY_TTL_HOURS);
-    let raw = tokens::generate_opaque_token();
-    let hash = tokens::hash_opaque_token(&raw);
-    let purpose = TokenPurpose::EmailVerification;
-    repo::invalidate_auth_tokens(&mut *tx, user, purpose).await?;
-    repo::insert_auth_token(&mut *tx, user, purpose, &hash, Utc::now() + ttl).await?;
+    let raw = issue_token(tx, user, TokenPurpose::EmailVerification, ttl).await?;
     outbox::enqueue_in(
         tx,
         emails::verification(to, &link(state, "verify-email", &raw)),
@@ -491,23 +488,24 @@ pub async fn forgot_password(
     let Some(to) = &user.email else {
         return Ok(());
     };
-    let raw = issue_token(
-        state,
-        user.id,
-        TokenPurpose::PasswordReset,
-        Duration::hours(RESET_TTL_HOURS),
+    let ttl = Duration::hours(RESET_TTL_HOURS);
+    let mut tx = state.db.begin().await?;
+    if !repo::lock_unerased_user(&mut tx, user.id).await? {
+        return Ok(());
+    }
+    let raw = issue_token(&mut tx, user.id, TokenPurpose::PasswordReset, ttl).await?;
+    outbox::enqueue_in(
+        &mut tx,
+        emails::password_reset(to, &link(state, "reset-password", &raw)),
+        ttl,
     )
     .await?;
+    tx.commit().await?;
     audit::record(
         state,
         Event::new(Kind::PasswordResetRequested, ctx).user(user.id),
     );
-    outbox::enqueue(
-        state,
-        emails::password_reset(to, &link(state, "reset-password", &raw)),
-        Duration::hours(RESET_TTL_HOURS),
-    )
-    .await?;
+    outbox::kick(state);
     Ok(())
 }
 

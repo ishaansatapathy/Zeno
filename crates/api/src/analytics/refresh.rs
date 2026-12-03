@@ -41,10 +41,7 @@ async fn refresh(db: &PgPool, full: bool) -> Result<bool, sqlx::Error> {
     sqlx::query("set local statement_timeout = '120s'")
         .execute(&mut *tx)
         .await?;
-    let locked: bool = sqlx::query_scalar("select pg_try_advisory_xact_lock(6246639512037)")
-        .fetch_one(&mut *tx)
-        .await?;
-    if !locked {
+    if !lock(&mut tx).await? {
         return Ok(false);
     }
     let today: NaiveDate = sqlx::query_scalar("select (now() at time zone 'Asia/Kolkata')::date")
@@ -91,6 +88,12 @@ async fn refresh(db: &PgPool, full: bool) -> Result<bool, sqlx::Error> {
     ).bind(today).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(true)
+}
+
+pub(crate) async fn lock(db: &mut sqlx::PgConnection) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("select pg_try_advisory_xact_lock(6246639512037)")
+        .fetch_one(db)
+        .await
 }
 
 pub async fn maintain_sample_partitions(db: &PgPool) -> Result<(), sqlx::Error> {

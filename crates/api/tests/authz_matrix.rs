@@ -148,6 +148,9 @@ enum Class {
     /// Putting a recording in a workspace: only the person who made it (the owner here, who is in the workspace);
     /// the student, who is in it too, is told there is no such recording, as is everyone else.
     WorkspaceMaker,
+    /// Any signed-in account, but only with proof of the account's password, which these probes do not have: everyone
+    /// signed in is refused (403), and nobody who is not signed in learns anything.
+    PasswordGated,
     /// Authorised by the playback token alone (players send no cookies).
     TokenValid,
     /// No token, or one that does not belong to the session.
@@ -213,6 +216,8 @@ fn expect(class: Class, actor: Actor) -> Out {
         (Class::WorkspaceMaker, Anonymous) => Out::Unauthorized,
         (Class::WorkspaceMaker, Owner) => Out::Allowed,
         (Class::WorkspaceMaker, _) => Out::Hidden,
+        (Class::PasswordGated, Anonymous) => Out::Unauthorized,
+        (Class::PasswordGated, _) => Out::Forbidden,
         (Class::TokenValid, _) => Out::TokenAccepted,
         (Class::TokenRefused, _) => Out::Forbidden,
     }
@@ -626,7 +631,7 @@ fn rows() -> Vec<Row> {
         row(get.clone(), "/ready", Public),
         // Accounts: reachable by anyone; what they do with a stranger is tested in the auth suites.
         row(post.clone(), "/v1/auth/register", Public).json(|_, a| {
-            json!({"name": "Matrix", "email": format!("new-{}@matrix.in", actor_name(a)), "password": PASSWORD})
+            json!({"name": "Matrix", "email": format!("new-{}@matrix.in", actor_name(a)), "password": PASSWORD, "age_confirmed": true})
         }),
         row(post.clone(), "/v1/auth/verify-email", Public).json(|_, _| json!({"token": "nope"})),
         row(post.clone(), "/v1/auth/resend-verification", Public).json(|_, _| json!({"email": "nobody@matrix.in"})),
@@ -712,6 +717,15 @@ fn rows() -> Vec<Row> {
         row(get.clone(), "/v1/courses/{course}/progress", EnrolledOnly),
         row(get.clone(), "/v1/me/continue-watching", Signed),
         row(get.clone(), "/v1/me/storage", Signed),
+        row(get.clone(), "/v1/me/consents", Signed),
+        row(put.clone(), "/v1/me/consents", Signed).json(|_, _| json!({"privacy_version": zeno_api::privacy::routes::PRIVACY_VERSION, "terms_version": zeno_api::privacy::routes::TERMS_VERSION, "analytics": false, "marketing_email": false})),
+        row(get.clone(), "/v1/me/export", Signed),
+        row(post.clone(), "/v1/me/export", Signed).json(|_, _| json!({})),
+        row(get.clone(), "/v1/me/export/download", SignedFindsNothing),
+        row(delete.clone(), "/v1/me", PasswordGated).json(|_, _| json!({"password": "not-the-password"})),
+        row(get.clone(), "/v1/me/deletion", Signed),
+        row(delete.clone(), "/v1/me/deletion", Signed),
+        row(post.clone(), "/v1/me/deletion/confirm", Signed).json(|_, _| json!({"token": "not-a-token"})),
         // Workspaces
         row(post.clone(), "/v1/workspaces", Signed).json(|_, a| json!({"name": format!("Matrix {}", actor_name(a))})),
         row(get.clone(), "/v1/workspaces", Signed),
@@ -976,7 +990,7 @@ fn no_route_is_missing_from_the_matrix() {
 
     // A router declares a path relative to where it is mounted, so a declared path matches a table
     // row whose path ends with it. A bare "/" is a mount point: it means the collection itself.
-    let is_mount = |segs: &[String]| matches!(segs, [v, c] if v == "v1" && matches!(c.as_str(), "courses" | "videos" | "recordings" | "workspaces"));
+    let is_mount = |segs: &[String]| matches!(segs, [v, c] if v == "v1" && matches!(c.as_str(), "courses" | "videos" | "recordings" | "workspaces" | "me"));
     let covers = |declared: &RouteSig, row: &RouteSig| {
         declared.method == row.method
             && if declared.segments.is_empty() {

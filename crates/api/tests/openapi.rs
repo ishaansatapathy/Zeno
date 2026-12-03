@@ -261,7 +261,7 @@ db_test! {
         // Registering: everything that can be wrong with the request.
         let bad = app
             .post("/v1/auth/register")
-            .json(json!({"name": "x", "email": "nope", "password": "short"}))
+            .json(json!({"name": "x", "email": "nope", "password": "short", "age_confirmed": true}))
             .send()
             .await;
         assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);

@@ -186,6 +186,11 @@ pub mod policies {
         rule: Rule::per_hour(6),
         fail: Fail::Closed,
     };
+    pub const PRIVACY_ERASURE: Policy = Policy {
+        name: "privacy_erasure",
+        rule: Rule::per_hour(8),
+        fail: Fail::Closed,
+    };
     pub const CONSENT_WRITE: Policy = Policy {
         name: "consent_write",
         rule: Rule::per_minute(15),

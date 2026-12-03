@@ -7,6 +7,10 @@ use crate::error::FieldError;
 
 pub const PASSWORD_MIN_CHARS: usize = 10;
 pub const PASSWORD_MAX_CHARS: usize = 128;
+/// The youngest a person may be to hold an account. Under 18 the law of several places wants a parent's verifiable
+/// consent and a different set of protections; Zeno has neither yet, so it does not open accounts to children. One
+/// number, stated in the terms and on the sign-up form. Counsel should confirm it before launch.
+pub const MINIMUM_AGE_YEARS: u32 = 18;
 const MIN_DISTINCT_CHARS: usize = 5;
 /// Local parts shorter than this are too likely to appear in a good passphrase by accident.
 const MIN_LOCAL_PART_FOR_MATCH: usize = 6;

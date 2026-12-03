@@ -48,6 +48,19 @@ pub async fn lock_active_user(
     Ok(row.is_some())
 }
 
+/// Hold an in-flight write against erasure until its transaction settles.
+pub async fn lock_unerased_user(
+    db: &mut sqlx::PgConnection,
+    user: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let row: Option<Uuid> =
+        sqlx::query_scalar("select id from users where id=$1 and erased_at is null for key share")
+            .bind(user)
+            .fetch_optional(db)
+            .await?;
+    Ok(row.is_some())
+}
+
 pub async fn update_name<'e>(
     db: impl PgExecutor<'e>,
     id: Uuid,
@@ -323,29 +336,38 @@ pub async fn purge_expired<'e, E>(db: E) -> Result<Purged, sqlx::Error>
 where
     E: PgExecutor<'e> + Copy,
 {
+    use crate::privacy::retention::{
+        AUTH_EVENT_DAYS, EXPIRED_SESSION_DAYS, ONE_TIME_TOKEN_DAYS, OUTBOX_DAYS,
+        REVOKED_SESSION_DAYS,
+    };
     let sessions = sqlx::query(
         "delete from sessions where absolute_expires_at < now() \
-            or expires_at < now() - interval '7 days' \
-            or revoked_at < now() - interval '1 day'",
+            or expires_at < now() - make_interval(days => $1) \
+            or revoked_at < now() - make_interval(days => $2)",
     )
+    .bind(EXPIRED_SESSION_DAYS)
+    .bind(REVOKED_SESSION_DAYS)
     .execute(db)
     .await?
     .rows_affected();
     let tokens = sqlx::query(
-        "delete from auth_tokens where expires_at < now() - interval '1 day' \
-            or used_at < now() - interval '1 day'",
+        "delete from auth_tokens where expires_at < now() - make_interval(days => $1) \
+            or used_at < now() - make_interval(days => $1)",
     )
+    .bind(ONE_TIME_TOKEN_DAYS)
     .execute(db)
     .await?
     .rows_affected();
     let events =
-        sqlx::query("delete from auth_events where created_at < now() - interval '365 days'")
+        sqlx::query("delete from auth_events where created_at < now() - make_interval(days => $1)")
+            .bind(AUTH_EVENT_DAYS)
             .execute(db)
             .await?
             .rows_affected();
     let emails = sqlx::query(
-        "delete from email_outbox where coalesce(sent_at, failed_at) < now() - interval '7 days'",
+        "delete from email_outbox where coalesce(sent_at, failed_at) < now() - make_interval(days => $1)",
     )
+    .bind(OUTBOX_DAYS)
     .execute(db)
     .await?
     .rows_affected();

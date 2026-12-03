@@ -369,9 +369,10 @@ where
     // viewing has neither, and a popular link makes a great many of them: keep those a week.
     let forgotten = sqlx::query(
         "delete from playback_sessions where ended_at < now() - \
-             case when share_link_id is null then make_interval(days => $1) else interval '7 days' end",
+             case when share_link_id is null then make_interval(days => $1) else make_interval(days => $2) end",
     )
     .bind(keep_days)
+    .bind(crate::privacy::retention::LINK_VIEWING_DAYS)
     .execute(db)
     .await?
     .rows_affected();

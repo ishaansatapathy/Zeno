@@ -52,7 +52,7 @@ db_test! {
         let app = app(pool.clone());
         let ok = app
             .post("/v1/auth/register")
-            .json(json!({"name":"Teacher","email":"t@x.in","password":PASSWORD,"role":"creator"}))
+            .json(json!({"name":"Teacher","email":"t@x.in","password":PASSWORD,"role":"creator","age_confirmed":true}))
             .send()
             .await;
         assert_eq!(ok.status, StatusCode::ACCEPTED);
@@ -64,7 +64,7 @@ db_test! {
 
         let bad = app
             .post("/v1/auth/register")
-            .json(json!({"name":"Eve","email":"eve@x.in","password":PASSWORD,"role":"admin"}))
+            .json(json!({"name":"Eve","email":"eve@x.in","password":PASSWORD,"role":"admin","age_confirmed":true}))
             .send()
             .await;
         assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -77,7 +77,7 @@ db_test! {
         let app = app(pool.clone());
         let res = app
             .post("/v1/auth/register")
-            .json(json!({"name":"x","email":"nope","password":"short"}))
+            .json(json!({"name":"x","email":"nope","password":"short","age_confirmed":true}))
             .send()
             .await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -252,5 +252,28 @@ db_test! {
         let sent = app.mailer.sent();
         assert_eq!(sent.len(), 4, "{sent:#?}");
         assert!(sent.iter().all(|m| m.to == "a@x.in"));
+    }
+}
+
+db_test! {
+    async fn an_account_is_not_made_without_the_statement_that_the_person_is_old_enough(pool: PgPool) {
+        let app = app(pool.clone());
+        for (body, why) in [
+            (json!({"name":"Asha Rao","email":"young@x.in","password":PASSWORD}), "the statement left out"),
+            (json!({"name":"Asha Rao","email":"young@x.in","password":PASSWORD,"age_confirmed":false}), "the statement refused"),
+        ] {
+            let res = app.post("/v1/auth/register").json(body).send().await;
+            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{why}: {:?}", res.body);
+            let fields: Vec<&str> = res.body["error"]["fields"].as_array().unwrap().iter().map(|f| f["field"].as_str().unwrap()).collect();
+            assert_eq!(fields, ["age_confirmed"], "{why}");
+            let message = res.body["error"]["fields"][0]["message"].as_str().unwrap();
+            assert!(message.contains(&zeno_api::auth::validation::MINIMUM_AGE_YEARS.to_string()), "the message states the age: {message}");
+        }
+        assert_eq!(count(&pool, "select count(*) from users").await, 0, "no account was made, and no mail sent");
+        app.settle().await;
+        assert!(app.mailer.sent().is_empty());
+
+        let ok = app.post("/v1/auth/register").json(register_body("old-enough@x.in")).send().await;
+        assert_eq!(ok.status, StatusCode::ACCEPTED, "{:?}", ok.body);
     }
 }

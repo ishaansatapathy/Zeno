@@ -15,7 +15,7 @@ macro_rules! db_test {
 
 async fn register_with(app: &App, email: &str, password: &str) -> Res {
     app.post("/v1/auth/register")
-        .json(json!({"name": "Asha Rao", "email": email, "password": password}))
+        .json(json!({"name": "Asha Rao", "email": email, "password": password, "age_confirmed": true}))
         .send()
         .await
 }

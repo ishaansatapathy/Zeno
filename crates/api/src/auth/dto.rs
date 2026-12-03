@@ -41,6 +41,9 @@ pub struct RegisterRequest {
     /// Defaults to `student`.
     #[serde(default)]
     pub role: Option<SignupRole>,
+    /// The person's statement that they are at least the minimum age (18). Required: an account is not made without it.
+    #[serde(default)]
+    pub age_confirmed: bool,
 }
 
 impl RegisterRequest {
@@ -52,6 +55,15 @@ impl RegisterRequest {
         let email = validation::email(&self.email)
             .map_err(|e| errors.push(e))
             .ok();
+        if !self.age_confirmed {
+            errors.push(FieldError::new(
+                "age_confirmed",
+                format!(
+                    "You must be at least {} years old to create an account.",
+                    validation::MINIMUM_AGE_YEARS
+                ),
+            ));
+        }
         if let Err(e) = validation::password(self.password.expose(), "password") {
             errors.push(e);
         } else if let Some(email) = &email {
@@ -182,6 +194,20 @@ mod tests {
             email: "Asha@Example.com".into(),
             password: Secret::new("a-long-enough-password"),
             role,
+            age_confirmed: true,
+        }
+    }
+
+    #[test]
+    fn the_age_statement_is_required_and_the_only_thing_wrong_when_it_is_missing() {
+        let mut unconfirmed = request(None);
+        unconfirmed.age_confirmed = false;
+        match unconfirmed.validate() {
+            Err(ApiError::Validation(fields)) => {
+                let names: Vec<_> = fields.iter().map(|f| f.field).collect();
+                assert_eq!(names, ["age_confirmed"]);
+            }
+            other => panic!("expected a validation error, got {other:?}"),
         }
     }
 
@@ -203,6 +229,7 @@ mod tests {
             email: "nope".into(),
             password: Secret::new("short"),
             role: None,
+            age_confirmed: true,
         };
         match bad.validate() {
             Err(ApiError::Validation(fields)) => {

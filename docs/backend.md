@@ -50,7 +50,7 @@ Cookie-based (`HttpOnly`, `SameSite=Lax`): a 15-minute access JWT plus a rotatin
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /v1/auth/register` | Create a student or creator account; always answers `202` so it can't be used to discover who is registered |
+| `POST /v1/auth/register` | Create a student or creator account; always answers `202` so it can't be used to discover who is registered. The body must say `"age_confirmed": true`: the person's statement that they are at least `MINIMUM_AGE_YEARS` (18, one constant in `auth/validation.rs`); without it the answer is `422` naming that field and no account or mail is made |
 | `POST /v1/auth/verify-email` | Spend the emailed token (a POST, so mail scanners that prefetch links can't burn it); signs the user in |
 | `POST /v1/auth/resend-verification` | New verification link, capped per address |
 | `POST /v1/auth/login` | Sign in; per-account-and-address lockout after 5 failures in 15 minutes |
@@ -914,3 +914,42 @@ The archive expires seven days after the request and is removed by a retryable s
 Allow `private/exports/` only through authenticated storage requests. CDN deployments must
 forward the full signature and honor the private cache directive. Storage deployments with
 versioning must also expire historical archive versions.
+
+### Retention schedule
+
+How long personal data is kept. The periods are constants in `privacy/retention.rs`, the cleanup jobs use those
+constants, and a test fails if this table and the code disagree. Rows marked *deployment* are enforced by how the
+service is run, not by this code; the operator must set them to match.
+
+| Data | Kept | Counted from | Enforced by |
+| --- | --- | --- | --- |
+| Sign-in and security events | 365 days | the event | `auth::repo::purge_expired` |
+| Expired sign-in sessions | 7 days | expiry | `auth::repo::purge_expired` |
+| Revoked sign-in sessions | 1 day | revocation | `auth::repo::purge_expired` |
+| One-time tokens | 1 day | expiry or use | `auth::repo::purge_expired` |
+| Outbox rows (body blanked at send) | 7 days | send or failure | `auth::repo::purge_expired` |
+| Ended playback sessions | 90 days | the end | `playback::repo::sweep` |
+| Share-link viewings | 7 days | the end | `playback::repo::sweep` |
+| Raw playback events | 90 days | their UTC day | `playback::events::maintain_partitions` |
+| Deleted recordings | 30 days | deletion | `recordings::service::purge_deleted` |
+| Personal data exports | 7 days | the request | `privacy::exports` |
+| Account deletion grace | 14 days | confirmation | `privacy::erasure` |
+| Application logs | 30 days | the entry | deployment |
+| Backups | 35 days | the backup | deployment |
+
+A deleted account can still appear in a backup until that backup expires (35 days). A restore from backup must replay
+completed erasures before the service takes traffic; the breach and restore runbooks say so.
+
+### Account deletion
+
+Settings asks for the current password, then emails a one-hour token to the verified address.
+Confirming while signed into that account schedules erasure after 14 days. Cancellation is
+available during grace. The worker checks obligations again at execution and delays requests
+with active coursework, workspace ownership, unresolved payments, media processing or a hold.
+
+Erasure disables the account, scrubs identifying fields, removes personal activity and detaches
+retained analytics from the account. Financial identifiers continue to reference a disabled
+tombstone. A durable storage inventory removes originals, rendition prefixes, owned images
+and exports, and retries failed deletions. Completion is recorded after the inventory is empty.
+Versioned storage, public CDN invalidation, backup expiry and financial retention remain
+deployment controls. Keep backups and logs on a reviewed retention schedule.

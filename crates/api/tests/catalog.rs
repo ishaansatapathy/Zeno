@@ -421,8 +421,10 @@ db_test! {
         let stale = app.req(Method::PUT, &uri).jar(&owner).header("if-match", "\"999\"")
             .raw_body(noisy_png(1280, 720), Some("image/png")).send().await;
         assert_eq!((stale.status, stale.code()), (StatusCode::CONFLICT, "version_conflict"));
+        // The image is stored only once the version is known to be current, so a stale upload leaves nothing behind
+        // (it used to be stored first and queued for later cleanup).
         let left = app.state.store.list_prefix(&mine).await.unwrap();
-        assert_eq!(left.len(), 1, "a stale upload is queued for later cleanup: {left:?}");
+        assert!(left.is_empty(), "a stale upload stores nothing: {left:?}");
 
         let set = upload(&app, &owner, &uri, noisy_png(1400, 800), "image/png").await;
         assert_eq!(set.status, StatusCode::OK, "{:?}", set.body);

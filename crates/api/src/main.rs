@@ -82,6 +82,7 @@ async fn main() -> anyhow::Result<()> {
 
     zeno_api::outbox::spawn_retry_loop(state.clone());
     zeno_api::privacy::exports::spawn_periodic(state.clone());
+    zeno_api::privacy::erasure::spawn_periodic(state.clone());
     zeno_api::ledger::integrity::spawn_daily(state.clone());
     zeno_api::analytics::refresh::spawn_periodic(state.db.clone());
     zeno_api::reconcile::spawn_periodic(

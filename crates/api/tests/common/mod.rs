@@ -404,7 +404,7 @@ pub fn token_from(email: &OutgoingEmail) -> String {
 }
 
 pub fn register_body(email: &str) -> Value {
-    json!({ "name": "Asha Rao", "email": email, "password": PASSWORD })
+    json!({ "name": "Asha Rao", "email": email, "password": PASSWORD, "age_confirmed": true })
 }
 
 /// Registers and returns the verification token from the email that was sent.
@@ -451,7 +451,7 @@ pub async fn signup_verified_as(app: &App, email: &str, role: &str) -> Jar {
     let before = app.mailer.sent().len();
     let res = app
         .post("/v1/auth/register")
-        .json(json!({ "name": "Asha Rao", "email": email, "password": PASSWORD, "role": role }))
+        .json(json!({ "name": "Asha Rao", "email": email, "password": PASSWORD, "role": role, "age_confirmed": true }))
         .send()
         .await;
     assert_eq!(res.status, StatusCode::ACCEPTED, "{:?}", res.body);

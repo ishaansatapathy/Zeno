@@ -67,11 +67,14 @@ pub async fn set_avatar(
         return Err(profile_required());
     }
     let processed = images::process_async(bytes, ImageKind::Avatar).await?;
-    let key = images::store(state, ImageKind::Avatar, user.id, processed).await?;
     let mut tx = state.db.begin().await?;
+    if !crate::auth::repo::lock_unerased_user(&mut tx, user.id).await? {
+        return Err(profile_required());
+    }
     let Some(old) = repo::lock_avatar(&mut tx, user.id).await? else {
         return Err(profile_required());
     };
+    let key = images::store(state, ImageKind::Avatar, user.id, processed).await?;
     let row = repo::set_avatar(&mut tx, user.id, Some(&key)).await?;
     if let Some(old) = old.filter(|old| *old != key) {
         images::queue_cleanup(&mut *tx, &old).await?;

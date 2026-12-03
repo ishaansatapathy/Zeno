@@ -44,10 +44,11 @@ pub async fn usage<'e>(
 /// `no key update` does not get in the way of anything that only refers to the user (a session, a video), and
 /// two of these wait for each other, which is the point.
 pub async fn lock<'e>(db: impl PgExecutor<'e>, user_id: Uuid) -> Result<bool, sqlx::Error> {
-    let found: Option<i32> =
-        sqlx::query_scalar("select 1 from users where id = $1 for no key update")
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?;
+    let found: Option<i32> = sqlx::query_scalar(
+        "select 1 from users where id = $1 and erased_at is null for no key update",
+    )
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
     Ok(found.is_some())
 }

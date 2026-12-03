@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use axum::extract::State;
 use axum::http::{header, HeaderName, StatusCode};
-use axum::routing::get;
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use ring::hmac;
@@ -12,8 +12,10 @@ use utoipa::ToSchema;
 
 use crate::auth::extractor::{ApiJson, AuthUser, Client};
 use crate::error::{ApiError, ErrorBody};
+use crate::privacy::erasure::{self, DeletionStatus};
 use crate::privacy::exports::{self, ExportStatus};
 use crate::ratelimit::{self, policies};
+use crate::secret::Secret;
 use crate::state::AppState;
 
 pub const PRIVACY_VERSION: &str = "1";
@@ -35,7 +37,7 @@ fn private_json<T>(body: T) -> PrivateJson<T> {
     ([(header::CACHE_CONTROL, "private, no-store")], Json(body))
 }
 
-fn conflict(code: &'static str, message: &str) -> ApiError {
+pub(super) fn conflict(code: &'static str, message: &str) -> ApiError {
     ApiError::Http {
         status: StatusCode::CONFLICT,
         code,
@@ -45,9 +47,91 @@ fn conflict(code: &'static str, message: &str) -> ApiError {
 
 pub fn me_router() -> Router<AppState> {
     Router::new()
+        .route("/", delete(request_deletion))
+        .route("/deletion", get(deletion_status).delete(cancel_deletion))
+        .route("/deletion/confirm", post(confirm_deletion))
         .route("/consents", get(consents).put(save_consents))
         .route("/export", get(export_status).post(request_export))
         .route("/export/download", get(download_export))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeletionRequest {
+    #[schema(value_type = String, format = Password)]
+    password: Secret,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeletionConfirmation {
+    #[schema(value_type = String, format = Password)]
+    token: Secret,
+}
+
+#[utoipa::path(
+    delete, path = "/v1/me", tag = "privacy", security(("session" = [])),
+    request_body = DeletionRequest,
+    responses(
+        (status = 202, description = "One-hour confirmation sent to the verified email."),
+        (status = 403, description = "The password was refused.", body = ErrorBody),
+        (status = 409, description = "An obligation, hold or existing schedule prevents the request.", body = ErrorBody)
+    )
+)]
+pub async fn request_deletion(
+    State(state): State<AppState>,
+    user: AuthUser,
+    ApiJson(body): ApiJson<DeletionRequest>,
+) -> Result<StatusCode, ApiError> {
+    ratelimit::enforce_user(&state, &policies::PRIVACY_ERASURE, user.id).await?;
+    erasure::request(&state, user.id, body.password).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[utoipa::path(
+    get, path = "/v1/me/deletion", tag = "privacy", security(("session" = [])),
+    responses((status = 200, description = "Confirmation state, deadline and any outstanding blocker.", body = DeletionStatus))
+)]
+pub async fn deletion_status(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> Result<PrivateJson<DeletionStatus>, ApiError> {
+    Ok(private_json(erasure::status(&state.db, user.id).await?))
+}
+
+#[utoipa::path(
+    post, path = "/v1/me/deletion/confirm", tag = "privacy", security(("session" = [])),
+    request_body = DeletionConfirmation,
+    responses(
+        (status = 200, description = "Scheduled after a fourteen-day grace period.", body = DeletionStatus),
+        (status = 400, description = "Confirmation token was invalid, expired or already used.", body = ErrorBody),
+        (status = 409, description = "An obligation or hold prevents scheduling.", body = ErrorBody)
+    )
+)]
+pub async fn confirm_deletion(
+    State(state): State<AppState>,
+    user: AuthUser,
+    ApiJson(body): ApiJson<DeletionConfirmation>,
+) -> Result<PrivateJson<DeletionStatus>, ApiError> {
+    ratelimit::enforce_user(&state, &policies::PRIVACY_ERASURE, user.id).await?;
+    Ok(private_json(
+        erasure::confirm(&state, user.id, body.token).await?,
+    ))
+}
+
+#[utoipa::path(
+    delete, path = "/v1/me/deletion", tag = "privacy", security(("session" = [])),
+    responses(
+        (status = 204, description = "Any cancellable request was removed."),
+        (status = 409, description = "The cancellation period has ended.", body = ErrorBody)
+    )
+)]
+pub async fn cancel_deletion(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> Result<StatusCode, ApiError> {
+    erasure::cancel(&state, user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Serialize, ToSchema, FromRow)]

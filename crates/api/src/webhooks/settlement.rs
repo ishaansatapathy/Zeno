@@ -328,7 +328,7 @@ pub async fn apply_captured(
                 order.id,
                 "access_blocked",
                 Some(payment_row),
-                json!({"reason": "a creator or admin revoked this person's access"}),
+                json!({"reason": "the enrollment could not be granted"}),
             )
             .await?;
             Outcome::PaidAccessBlocked
@@ -365,6 +365,18 @@ async fn grant(
     payment_row: Uuid,
     payment_ref: &str,
 ) -> Result<Grant, sqlx::Error> {
+    let erased: Vec<bool> = sqlx::query_scalar(
+        "select erased_at is not null from users
+         where id=$1 or id=(select creator_id from courses where id=$2)
+         order by id for key share",
+    )
+    .bind(order.user_id)
+    .bind(order.course_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    if erased.into_iter().any(|erased| erased) {
+        return Ok(Grant::Blocked);
+    }
     let reason = format!("Payment {payment_ref}");
     // Two tries: the second only if another transaction created the row between our look and
     // our insert.

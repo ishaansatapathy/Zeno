@@ -288,14 +288,7 @@ pub async fn set_thumbnail(
     load_visible(state, user, id).await?;
     let processed =
         crate::images::process_async(bytes, crate::images::ImageKind::CourseThumbnail).await?;
-    let key = crate::images::store(
-        state,
-        crate::images::ImageKind::CourseThumbnail,
-        id,
-        processed,
-    )
-    .await?;
-    replace_thumbnail(state, user, id, Some(&key), expected_version).await
+    replace_thumbnail(state, user, id, Some(processed), expected_version).await
 }
 
 pub async fn clear_thumbnail(
@@ -312,10 +305,18 @@ async fn replace_thumbnail(
     state: &AppState,
     user: &AuthUser,
     id: Uuid,
-    new_key: Option<&str>,
+    image: Option<crate::images::Processed>,
     expected_version: Option<i32>,
 ) -> Result<CourseRow, ApiError> {
     let mut tx = state.db.begin().await?;
+    let creator: Option<Uuid> = sqlx::query_scalar("select creator_id from courses where id=$1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let creator = creator.ok_or_else(not_found)?;
+    if !crate::auth::repo::lock_unerased_user(&mut tx, creator).await? {
+        return Err(not_found());
+    }
     let locked = repo::lock_for_thumbnail(&mut tx, id, user.id, admin(user)).await?;
     let outcome = match locked {
         None => Err(not_found()),
@@ -331,8 +332,16 @@ async fn replace_thumbnail(
             return Err(err);
         }
     };
-    let row = repo::set_thumbnail(&mut tx, id, new_key).await?;
-    if let Some(old) = old.filter(|old| Some(old.as_str()) != new_key) {
+    let new_key = if let Some(image) = image {
+        Some(
+            crate::images::store(state, crate::images::ImageKind::CourseThumbnail, id, image)
+                .await?,
+        )
+    } else {
+        None
+    };
+    let row = repo::set_thumbnail(&mut tx, id, new_key.as_deref()).await?;
+    if let Some(old) = old.filter(|old| Some(old.as_str()) != new_key.as_deref()) {
         crate::images::queue_cleanup(&mut *tx, &old).await?;
     }
     tx.commit().await?;
