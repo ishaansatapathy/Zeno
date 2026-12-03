@@ -9,7 +9,10 @@ import { Notice, PasswordField, ResendLink, Submit, TextField, focusField } from
 import { describeFailure } from "./messages";
 import { checkRegister, firstProblem, type Problems } from "./validate";
 
-const ORDER = ["name", "email", "password"];
+const ORDER = ["name", "email", "password", "age_confirmed"];
+
+/** The youngest a person may be to hold an account. The API enforces the same number (`MINIMUM_AGE_YEARS`) and says it in its answer. */
+const MINIMUM_AGE = 18;
 
 type Role = "creator" | "student";
 
@@ -23,6 +26,7 @@ export function RegisterForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("creator");
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [problems, setProblems] = useState<Problems>({});
   const [alert, setAlert] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -31,13 +35,14 @@ export function RegisterForm() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending) return;
-    const found = checkRegister({ name, email, password });
+    const found: Problems = { ...checkRegister({ name, email, password }) };
+    if (!ageConfirmed) found.age_confirmed = `You must be at least ${MINIMUM_AGE} years old to create an account.`;
     setProblems(found);
     setAlert(null);
     if (Object.keys(found).length > 0) return focusField(firstProblem(found, ORDER));
 
     setPending(true);
-    const result = await api.auth.register({ name: name.trim(), email: email.trim(), password, role });
+    const result = await api.auth.register({ name: name.trim(), email: email.trim(), password, role, age_confirmed: true });
     setPending(false);
     if (result.ok) return setSentTo(email.trim());
 
@@ -93,6 +98,25 @@ export function RegisterForm() {
         </div>
         {problems.role ? <p className="mt-2 text-[0.8125rem] text-fault">{problems.role}</p> : null}
       </fieldset>
+      <div>
+        <label className="flex cursor-pointer items-start gap-3 text-[0.9rem] text-paper has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-silver">
+          <input
+            id="age_confirmed"
+            type="checkbox"
+            checked={ageConfirmed}
+            onChange={(event) => setAgeConfirmed(event.target.checked)}
+            aria-invalid={problems.age_confirmed ? true : undefined}
+            aria-describedby={problems.age_confirmed ? "age_confirmed-error" : undefined}
+            className="mt-1 size-4 shrink-0"
+          />
+          <span>I am at least {MINIMUM_AGE} years old.</span>
+        </label>
+        {problems.age_confirmed ? (
+          <p id="age_confirmed-error" className="mt-2 text-[0.8125rem] text-fault">
+            {problems.age_confirmed}
+          </p>
+        ) : null}
+      </div>
       <Submit pending={pending}>Create account</Submit>
     </form>
   );

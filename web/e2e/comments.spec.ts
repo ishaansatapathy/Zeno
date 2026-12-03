@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { alertOf, confirmedAccount, emptyLibrary, seedRecording, sharedAccount, shareLink, signInQuietly } from "./helpers";
+import { alertOf, emptyLibrary, namedStudent, seedRecording, sharedAccount, shareLink, signInQuietly } from "./helpers";
 
 const BASE = "http://localhost:3000";
 
@@ -59,9 +59,7 @@ test("a signed-in person comments and removes their own, and the owner can remov
   const recording = await seedRecording(page, "Week 3");
   const link = await shareLink(page, recording.id);
 
-  const guest = await playwright.request.newContext({ baseURL: BASE });
-  const pupil = await confirmedAccount(guest, { role: "student", name: "Priya Nair" });
-  await guest.dispose();
+  const pupil = await namedStudent(playwright, "Priya Nair");
 
   const { context, page: seen } = await visitor(browser);
   await pretendReady(seen, link.code, "Week 3");

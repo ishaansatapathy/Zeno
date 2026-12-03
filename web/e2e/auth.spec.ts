@@ -12,6 +12,7 @@ test("a new person registers, confirms their email, signs out and signs back in"
   await page.getByLabel("Your name").fill("Asha Rao");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel("I am at least 18 years old.").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("status")).toContainText("a link is on its way");
 
@@ -59,12 +60,31 @@ test("the form says what is wrong before asking the server, and puts the cursor 
   await expect(page.getByLabel("Password")).toBeFocused();
 });
 
+test("signing up asks for the age statement, says so before anything is sent, and sends nothing without it", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/v1/auth/register")) sent.push(request.url());
+  });
+  await page.goto("/register");
+  await page.getByLabel("Your name").fill("Asha Rao");
+  await page.getByLabel("Email").fill("asha@example.com");
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+
+  const box = page.getByLabel("I am at least 18 years old.");
+  await expect(page.getByText("You must be at least 18 years old to create an account.")).toBeVisible();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveAttribute("aria-invalid", "true");
+  expect(sent, "nothing is sent while the statement is missing").toEqual([]);
+});
+
 test("the server's own objections show against the field they are about", async ({ page }) => {
   await page.goto("/register");
   await page.getByLabel("Your name").fill("Asha Rao");
   await page.getByLabel("Email").fill("asha@example.com");
   // Long enough for the form, but one of the most common passwords there is.
   await page.getByLabel("Password").fill("password123456");
+  await page.getByLabel("I am at least 18 years old.").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.locator("#password-error")).toBeVisible();
   await expect(page.getByLabel("Password")).toBeFocused();
@@ -76,6 +96,7 @@ test("signing in with the wrong password, or before confirming, explains and off
   await page.getByLabel("Your name").fill("Asha Rao");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel("I am at least 18 years old.").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("status")).toContainText("a link is on its way");
   await mailedLink(email, "verify-email");

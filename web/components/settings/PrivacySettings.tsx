@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Notice } from "@/components/auth/controls";
 import { describeFailure } from "@/components/auth/messages";
 import { api, type Schemas } from "@/lib/api/client";
+import { AccountDeletion } from "./AccountDeletion";
 
 const action = "caps fillup fillup-ink min-h-11 bg-silver px-5 py-2 text-ink disabled:opacity-60";
 
@@ -128,6 +129,7 @@ export function PrivacySettings() {
           : exportState?.status === "ready" ? <button type="button" disabled={exportBusy} className={action} onClick={() => void download()}>Download data export</button>
           : <button type="button" disabled={exportBusy} className={action} onClick={() => void request()}>{exportState?.status === "failed" ? "Retry data export" : "Request data export"}</button>}
       </div>
+      <AccountDeletion />
     </div>
   );
 }

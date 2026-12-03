@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { PASSWORD, alertOf, confirmedAccount, processingVideo, signIn, signInQuietly } from "./helpers";
+import { PASSWORD, alertOf, confirmedAccount, processingVideo, sharedAccount, signIn, signInQuietly } from "./helpers";
+import { deletionMailCount, mailedDeletionToken } from "./mail";
 
 const NEW_PASSWORD = "a different long passphrase";
 
@@ -103,6 +104,38 @@ test("a name that cannot be kept is said so before anything is sent", async ({ p
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByRole("status").filter({ hasText: "That is already your name." })).toBeVisible();
   expect(sent).toBe(0);
+});
+
+test("deleting an account asks for the password, then the emailed link, and can be cancelled while it waits", async ({ page, playwright }) => {
+  // A student: this tests the steps, not the blockers (a creator with media still processing is told to wait, which the
+  // API tests cover). The shared account is borrowed, so the test ends with the deletion cancelled.
+  const email = await sharedAccount(playwright, "student");
+  await signInQuietly(page, email);
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("settings.");
+  const section = page.getByRole("region", { name: "Delete account" });
+
+  // A wrong password is refused, and nothing is mailed.
+  const before = deletionMailCount(email);
+  await section.getByLabel("Password to confirm deletion").fill("not the password at all");
+  await section.getByRole("button", { name: "Request account deletion" }).click();
+  await expect(alertOf(page)).toBeVisible();
+  expect(deletionMailCount(email)).toBe(before);
+
+  // The right password sends a link; the link, opened while signed in, asks once more.
+  await section.getByLabel("Password to confirm deletion").fill(PASSWORD);
+  await section.getByRole("button", { name: /Request account deletion|Resend confirmation/ }).click();
+  await expect(section.getByText("Check your email for the confirmation link.")).toBeVisible();
+  const token = await mailedDeletionToken(email, before);
+  await page.goto(`/settings#confirm-deletion=${token}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("settings.");
+  await page.getByRole("button", { name: "Confirm account deletion" }).click();
+  await expect(page.getByText(/Deletion scheduled for/)).toBeVisible();
+
+  // Changed their mind inside the fourteen days: it is off, and the account is as it was.
+  await page.getByRole("button", { name: "Cancel deletion" }).click();
+  await expect(page.getByLabel("Password to confirm deletion")).toBeVisible();
+  await expect(page.getByText(/Deletion scheduled for/)).toHaveCount(0);
 });
 
 test("changing the password asks for the old one, then signs the person out everywhere", async ({ page, request, browser }) => {

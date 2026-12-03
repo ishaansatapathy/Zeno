@@ -165,6 +165,10 @@ export function createApi(options: ClientOptions = {}) {
       exportStatus: () => call(() => client.GET("/v1/me/export")),
       requestExport: () => call(() => client.POST("/v1/me/export")),
       downloadExport: () => call(() => client.GET("/v1/me/export/download")),
+      deletionStatus: () => call(() => client.GET("/v1/me/deletion")),
+      requestDeletion: (password: string) => call(() => client.DELETE("/v1/me", { body: { password } })),
+      confirmDeletion: (token: string) => call(() => client.POST("/v1/me/deletion/confirm", { body: { token } })),
+      cancelDeletion: () => call(() => client.DELETE("/v1/me/deletion")),
     },
     account: {
       storage: () => call(() => client.GET("/v1/me/storage")),

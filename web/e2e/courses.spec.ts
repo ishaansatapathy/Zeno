@@ -2,13 +2,11 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 import { istDate } from "../components/courses/format";
-import { confirmedAccount, sharedAccount, signInQuietly } from "./helpers";
+import { namedStudent, sharedAccount, signInQuietly } from "./helpers";
 
 test("the creator dashboard charts, searches, downloads and manages a student's access", async ({ page, browser, playwright }) => {
   const email = await sharedAccount(playwright);
-  const enrollmentRequest = await playwright.request.newContext({ baseURL: "http://localhost:3000" });
-  const student = await confirmedAccount(enrollmentRequest, { name: "Mira Example", role: "student" });
-  await enrollmentRequest.dispose();
+  const student = await namedStudent(playwright, "Mira Example");
   await signInQuietly(page, email);
 
   const created = await page.request.post("/v1/courses", { data: { title: "Data systems workshop" } });

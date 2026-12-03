@@ -12,7 +12,7 @@ export const unique = (name: string) => `${name}.${Date.now().toString(36)}${cou
 export async function confirmedAccount(request: APIRequestContext, options: { name?: string; role?: "creator" | "student" } = {}) {
   const email = unique("asha");
   const registered = await request.post("/v1/auth/register", {
-    data: { name: options.name ?? "Asha Rao", email, password: PASSWORD, role: options.role ?? "creator" },
+    data: { name: options.name ?? "Asha Rao", email, password: PASSWORD, role: options.role ?? "creator", age_confirmed: true },
   });
   expect(registered.status()).toBe(202);
   const link = await mailedLink(email, "verify-email");
@@ -42,6 +42,25 @@ export function sharedAccount(playwright: PlaywrightWorkerArgs["playwright"], ro
     shared.set(role, account);
   }
   return account;
+}
+
+/**
+ * The shared student, given the name a test looks for on screen. Signing up is limited to ten an hour from one
+ * address and the suite is close to it, so tests that need "a student with this name" borrow this one account and
+ * put the name on it, as the settings and team tests do, instead of making another.
+ */
+export async function namedStudent(playwright: PlaywrightWorkerArgs["playwright"], name: string): Promise<string> {
+  const email = await sharedAccount(playwright, "student");
+  const api = await playwright.request.newContext({ baseURL: "http://localhost:3000" });
+  try {
+    const signedIn = await api.post("/v1/auth/login", { data: { email, password: PASSWORD } });
+    expect(signedIn.status(), await signedIn.text()).toBe(200);
+    const named = await api.patch("/v1/auth/me", { data: { name } });
+    expect(named.status(), await named.text()).toBe(200);
+  } finally {
+    await api.dispose();
+  }
+  return email;
 }
 
 /** The app's own alerts. Next adds one more (`#__next-route-announcer__`) that reads out page changes. */
