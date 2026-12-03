@@ -41,7 +41,7 @@ async function verificationToken(email: string): Promise<string> {
  */
 export async function signedInAs(context: BrowserContext, role: "creator" | "student" = "creator"): Promise<{ email: string }> {
   const email = unique("maker");
-  const registered = await context.request.post(`${API}/v1/auth/register`, { data: { name: "Asha Rao", email, password: PASSWORD, role } });
+  const registered = await context.request.post(`${API}/v1/auth/register`, { data: { name: "Asha Rao", email, password: PASSWORD, role, age_confirmed: true } });
   expect(registered.status()).toBe(202);
   const verified = await context.request.post(`${API}/v1/auth/verify-email`, { data: { token: await verificationToken(email) } });
   expect(verified.status()).toBe(200);
