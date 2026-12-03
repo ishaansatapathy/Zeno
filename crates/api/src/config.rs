@@ -36,6 +36,9 @@ pub struct ApiConfig {
     pub key_server_url: String,
     /// Playback sessions one account may have open at once.
     pub max_concurrent_streams: u32,
+    /// Accounts one network may create in an hour (`REGISTER_LIMIT_PER_HOUR`, default 10). Only a test environment that
+    /// signs up many accounts from one address has a reason to raise it.
+    pub register_limit_per_hour: u32,
     /// Where course and avatar images are served from, without a trailing slash: a CDN in front
     /// of the bucket. Unset, images are served through short-lived presigned links instead.
     pub image_base_url: Option<String>,
@@ -91,6 +94,7 @@ impl ApiConfig {
         let playback = PlaybackSigner::from_env()?;
         let key_server_url = parse_public_url("KEY_SERVER_URL", &required("KEY_SERVER_URL")?)?;
         let max_concurrent_streams = parse_or("MAX_CONCURRENT_STREAMS", 2u32)?;
+        let register_limit_per_hour = parse_or("REGISTER_LIMIT_PER_HOUR", 10u32)?;
         let image_base_url = match std::env::var("IMAGE_BASE_URL") {
             Ok(raw) if !raw.trim().is_empty() => Some(parse_public_url("IMAGE_BASE_URL", &raw)?),
             _ => None,
@@ -117,6 +121,12 @@ impl ApiConfig {
             return Err(ConfigError::Invalid {
                 name: "VIEW_FLUSH_INTERVAL_SECS",
                 reason: "must be between 5 and 3600".into(),
+            });
+        }
+        if register_limit_per_hour == 0 {
+            return Err(ConfigError::Invalid {
+                name: "REGISTER_LIMIT_PER_HOUR",
+                reason: "must be at least 1".into(),
             });
         }
         if max_concurrent_streams == 0 {
@@ -177,6 +187,7 @@ impl ApiConfig {
             playback,
             key_server_url,
             max_concurrent_streams,
+            register_limit_per_hour,
             image_base_url,
             payments,
             order_ttl_minutes,

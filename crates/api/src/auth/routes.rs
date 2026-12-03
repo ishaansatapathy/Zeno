@@ -82,7 +82,7 @@ pub(crate) async fn register(
     limits::enforce(
         &*state.counters,
         &format!("register:ip:{}", limit_bucket(ctx.ip)),
-        10,
+        u64::from(state.config.register_limit_per_hour),
         HOUR,
     )
     .await?;

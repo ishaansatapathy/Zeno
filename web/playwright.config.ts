@@ -47,7 +47,7 @@ export default defineConfig({
       timeout: 20 * 60_000,
       // The log above is how tests read email, so an API somebody else started cannot be reused.
       reuseExistingServer: false,
-      env: { LOG_FORMAT: "json", RUST_LOG: "info,sqlx=warn", REDIS_URL: E2E_REDIS_URL, BIND_ADDR: "127.0.0.1:8080", CLIENT_URL: "http://localhost:3000" },
+      env: { LOG_FORMAT: "json", RUST_LOG: "info,sqlx=warn", REDIS_URL: E2E_REDIS_URL, BIND_ADDR: "127.0.0.1:8080", CLIENT_URL: "http://localhost:3000", REGISTER_LIMIT_PER_HOUR: "200" },
     },
     {
       command: ci ? "npm run start" : "npm run dev",

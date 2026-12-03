@@ -173,6 +173,7 @@ pub fn make_state_with(
         playback: zeno_core::playback::PlaybackSigner::new(PLAYBACK_SECRET).unwrap(),
         key_server_url: KEY_SERVER_URL.into(),
         max_concurrent_streams: MAX_STREAMS,
+        register_limit_per_hour: 10,
         image_base_url: None,
         payments: zeno_api::payments::PaymentsConfig::Fake,
         order_ttl_minutes: 30,
