@@ -154,6 +154,11 @@ changes. To exercise encrypted video in real Chrome as an invited team member, r
 `npm run check:playback -- --api-log <file> --team --seconds 24` against the local stack.
 This checks saved-position resume, a natural ending and accepted telemetry.
 
+**Sign-up** asks for the person's statement that they are at least 18 (a checkbox the form checks before sending anything; the API
+refuses without it too). Under 18 the law of several places wants a parent's verifiable consent and extra protections that Zeno
+does not have yet, so accounts are not opened to children; the number is one constant in the API and in the form, to be
+confirmed with counsel.
+
 **Settings** (`/settings`, behind sign-in; the person's name in the bar leads to it): how much storage is used
 (a meter with its numbers in words for a screen reader, any use at all showing as at least 1%, the way out
 when it is full), the name (kept, and shown in the bar at once), and a new password (the old one asked for;
