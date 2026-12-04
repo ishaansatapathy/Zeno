@@ -424,6 +424,36 @@ but at their next request; a workspace is soft-deleted and nothing purges it; de
 leaves a workspace with no owner (account deletion is planned: it has to hand over or end them); no notice goes to
 somebody who is removed or whose role changes; no audit trail of who changed what.
 
+## Observability
+
+The API, the key server and the worker each serve `GET /metrics` (Prometheus text format) on **`METRICS_ADDR`**, an internal
+address; unset means off, and a bad address is a startup error, not silence. The endpoint has no authentication and answers
+nothing else, so it must never be published through the public proxy. The shared code is `zeno_core::metrics`.
+
+**What is measured.** The API: every request by method, route *template* and status, with a latency histogram and requests in
+flight (`http_requests_total`, `http_request_duration_seconds`, `http_requests_in_flight`); the database pool; and, sampled
+from the database every 15 seconds, jobs waiting and the age of the oldest due one per kind, jobs that failed in the last hour,
+unsent mail and its age, open viewings, and overdue account erasures. Counters for rate-limit refusals by policy, screen-limit
+hits, and payment webhook outcomes (`ok` outcomes by name, `duplicate`, `bad_signature`, `amount_mismatch`). The key server:
+key requests by status and their latency. The worker: jobs by kind and outcome (`done`, `rejected`, `transient_error`,
+`encode_error`, `cancelled`, `exhausted`), their duration, and rejections by code.
+
+**Labels are bounded by construction.** A route is its template (`/v1/workspaces/:id`), anything that matched no route is the
+one word `unmatched`, a method outside the standard set is `OTHER`, and every other label is a status code or a fixed word.
+Nothing a caller chooses (a path, an id, a name, an error message) is ever a label. Shown by test: two requests for different
+workspace ids are one series, a made-up path leaves no trace of itself, and no UUID-shaped text appears in the output. With the
+middleware made to label by the raw path the test fails.
+
+**Alerts and a dashboard** are in `deploy/observability/` (`prometheus-alerts.yml`, `grafana/zeno-overview.json`, and an example
+scrape config), each alert with an entry in `docs/runbooks/observability.md`. Tests keep them honest: every metric an alert or a
+panel asks for is on the list of metrics the services emit (`observability::METRICS`; a misspelt name fails), every alert has a
+runbook entry and links to it, and every entry is for a real alert.
+
+**Not done** (also listed in the runbook): distributed tracing across the services (request ids exist in logs but are not
+propagated), error tracking, the synthetic probe, alerts for disk, certificates, backups and live ingest (they need exporters or
+checks that do not exist yet), business dashboards, and metrics for the `live` crate. The alert and dashboard files are checked
+against the code but have not been loaded into a running Prometheus or Grafana.
+
 ## View counts
 
 A view is counted when a share link's `play` succeeds, and it costs the visitor no database write.
