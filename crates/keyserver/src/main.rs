@@ -26,6 +26,10 @@ async fn main() -> anyhow::Result<()> {
     let limiter = KeyLimiter::redis(redis, config.ip_limit_per_minute, config.user_limit_per_day);
     let app = router(KeyServer::new(db, &config, limiter)?);
 
+    let metrics_addr = zeno_core::metrics::addr_from_env().map_err(|err| anyhow::anyhow!(err))?;
+    if let Some(bound) = zeno_core::metrics::start("keyserver", metrics_addr).await? {
+        tracing::info!("metrics on {bound}");
+    }
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(env = ?config.env, "keyserver listening on {}", config.bind_addr);
     axum::serve(

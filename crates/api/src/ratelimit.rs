@@ -341,6 +341,7 @@ pub async fn enforce(state: &AppState, policy: &Policy, subject: &str) -> Result
         Ok(decision) if decision.allowed => Ok(()),
         Ok(decision) => {
             tracing::info!(policy = policy.name, "rate limit reached");
+            metrics::counter!("rate_limit_rejections_total", "policy" => policy.name).increment(1);
             Err(refuse(
                 decision.retry_after.as_secs_f64().ceil().max(1.0) as u64
             ))

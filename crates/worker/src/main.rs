@@ -32,6 +32,13 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("content key wrapping version is not writable")?;
     let store = S3Store::new(&config.storage).context("invalid storage configuration")?;
+    let metrics_addr = zeno_core::metrics::addr_from_env().map_err(|err| anyhow::anyhow!(err))?;
+    if let Some(bound) = zeno_core::metrics::start("worker", metrics_addr)
+        .await
+        .context("could not start the metrics endpoint")?
+    {
+        tracing::info!("metrics on {bound}");
+    }
     let (concurrency, rest_concurrency) = (config.concurrency, config.rest_concurrency);
     let ctx = Context { db, store, config };
 

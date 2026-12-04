@@ -20,8 +20,9 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::extract::{ConnectInfo, MatchedPath, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{from_fn, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -277,7 +278,23 @@ pub fn router(state: KeyServer) -> Router {
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/v1/keys/:video_id", get(key))
+        .layer(from_fn(record))
         .with_state(state)
+}
+
+/// Counts every key request by how it ended, and how long it took. The status is the whole story a dashboard needs:
+/// 200 handed out, 403 denied, 429 limited, 503 the check could not be made. No video, session or address is a label.
+async fn record(request: Request, next: Next) -> Response {
+    let route = request
+        .extensions()
+        .get::<MatchedPath>()
+        .map_or_else(|| "unmatched".to_owned(), |path| path.as_str().to_owned());
+    let started = Instant::now();
+    let response = next.run(request).await;
+    metrics::counter!("key_requests_total", "route" => route.clone(), "status" => response.status().as_u16().to_string()).increment(1);
+    metrics::histogram!("key_request_duration_seconds", "route" => route)
+        .record(started.elapsed().as_secs_f64());
+    response
 }
 
 #[derive(Deserialize)]
@@ -526,6 +543,44 @@ async fn key_answer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn key_requests_are_counted_by_route_template_and_status_and_never_by_video() {
+        use axum::body::Body;
+        use tower::ServiceExt;
+        zeno_core::metrics::install("keyserver");
+        let app = Router::new()
+            .route(
+                "/v1/keys/:video_id",
+                get(|| async { StatusCode::FORBIDDEN }),
+            )
+            .layer(from_fn(record));
+        let video = uuid::Uuid::new_v4();
+        let res = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri(format!("/v1/keys/{video}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+
+        let page = zeno_core::metrics::render().unwrap();
+        assert!(
+            page.lines()
+                .any(|line| line.starts_with("key_requests_total{")
+                    && line.contains("route=\"/v1/keys/:video_id\"")
+                    && line.contains("status=\"403\"")),
+            "{page}"
+        );
+        assert!(page.contains("key_request_duration_seconds_bucket{"));
+        assert!(
+            !page.contains(&video.to_string()),
+            "a video id is never a label"
+        );
+    }
 
     #[test]
     fn proxy_addresses_are_only_trusted_when_configured() {

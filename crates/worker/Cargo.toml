@@ -14,6 +14,7 @@ name = "worker"
 path = "src/main.rs"
 
 [dependencies]
+metrics.workspace = true
 zeno-core = { path = "../core" }
 tokio.workspace = true
 tokio-util.workspace = true

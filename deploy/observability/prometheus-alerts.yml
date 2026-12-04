@@ -1,0 +1,92 @@
+# Alert rules for the metrics Zeno emits today. Every alert links to its runbook entry. A rule for a thing nothing emits
+# a metric for yet (disk, certificates, backups, live ingest) is not here on purpose: see docs/runbooks/observability.md.
+groups:
+  - name: zeno-api
+    rules:
+      - alert: ApiHighErrorRate
+        expr: sum(rate(http_requests_total{service="api",status=~"5.."}[5m])) / sum(rate(http_requests_total{service="api"}[5m])) > 0.05
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: More than 5% of API requests are failing with a 5xx.
+          runbook: docs/runbooks/observability.md#apihigherrorrate
+      - alert: ApiSlowRequests
+        expr: histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{service="api"}[5m]))) > 1
+        for: 10m
+        labels: {severity: warn}
+        annotations:
+          summary: The slowest 1% of API requests take over a second.
+          runbook: docs/runbooks/observability.md#apislowrequests
+      - alert: DatabasePoolNearlyFull
+        expr: db_pool_connections{service="api",state="in_use"} / db_pool_max_connections{service="api"} > 0.9
+        for: 5m
+        labels: {severity: warn}
+        annotations:
+          summary: The API is using more than 90% of its database connections.
+          runbook: docs/runbooks/observability.md#databasepoolnearlyfull
+      - alert: EmailBacklog
+        expr: email_outbox_oldest_seconds{service="api"} > 900
+        for: 5m
+        labels: {severity: warn}
+        annotations:
+          summary: A mail has waited more than 15 minutes to be sent.
+          runbook: docs/runbooks/observability.md#emailbacklog
+      - alert: AccountErasureOverdue
+        expr: account_erasures_overdue{service="api"} > 0
+        for: 2h
+        labels: {severity: warn}
+        annotations:
+          summary: An account deletion is past its date and still not finished.
+          runbook: docs/runbooks/observability.md#accounterasureoverdue
+  - name: zeno-payments
+    rules:
+      - alert: PaymentAmountMismatch
+        expr: increase(webhook_events_total{service="api",outcome="amount_mismatch"}[15m]) > 0
+        labels: {severity: page}
+        annotations:
+          summary: A payment arrived for a different amount than its order.
+          runbook: docs/runbooks/observability.md#paymentamountmismatch
+      - alert: WebhookForgeries
+        expr: increase(webhook_events_total{service="api",outcome="bad_signature"}[10m]) > 20
+        labels: {severity: warn}
+        annotations:
+          summary: Many payment webhooks arrived with a missing or wrong signature.
+          runbook: docs/runbooks/observability.md#webhookforgeries
+  - name: zeno-media
+    rules:
+      - alert: TranscodeQueueStuck
+        expr: jobs_oldest_pending_seconds{service="api",kind=~"transcode.*"} > 600
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: A video has waited over ten minutes to be processed.
+          runbook: docs/runbooks/observability.md#transcodequeuestuck
+      - alert: JobsFailing
+        expr: jobs_failed_last_hour{service="api"} > 5
+        labels: {severity: warn}
+        annotations:
+          summary: More than five background jobs failed for good in the last hour.
+          runbook: docs/runbooks/observability.md#jobsfailing
+      - alert: KeyDenialsSpike
+        expr: sum(rate(key_requests_total{service="keyserver",status="403"}[10m])) / sum(rate(key_requests_total{service="keyserver"}[10m])) > 0.3
+        for: 10m
+        labels: {severity: warn}
+        annotations:
+          summary: More than 30% of key requests are being denied.
+          runbook: docs/runbooks/observability.md#keydenialsspike
+      - alert: KeyServerErrors
+        expr: sum(rate(key_requests_total{service="keyserver",status=~"5.."}[5m])) > 0.1
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: The key server is failing; viewers will not be able to play.
+          runbook: docs/runbooks/observability.md#keyservererrors
+  - name: zeno-up
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"zeno-.*"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: A Zeno service cannot be scraped.
+          runbook: docs/runbooks/observability.md#servicedown

@@ -19,6 +19,7 @@ pub mod invoices;
 pub mod ledger;
 pub mod mail;
 pub mod net;
+pub mod observability;
 pub mod openapi;
 pub mod orders;
 pub mod outbox;
@@ -47,7 +48,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, Request, StatusCode};
-use axum::middleware::from_fn_with_state;
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::Router;
 use tower_http::classify::ServerErrorsFailureClass;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
@@ -133,6 +134,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(analytics::routes::router())
         .merge(admin::routes::router())
         .route_layer(from_fn_with_state(state.clone(), ratelimit::limit_ingress))
+        .layer(from_fn(observability::record_http))
         .layer(from_fn_with_state(
             state.clone(),
             security::require_same_origin,

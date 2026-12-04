@@ -11,6 +11,7 @@ name = "keyserver"
 path = "src/main.rs"
 
 [dependencies]
+metrics.workspace = true
 zeno-core = { path = "../core" }
 tokio.workspace = true
 axum.workspace = true

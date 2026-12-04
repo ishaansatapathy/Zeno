@@ -143,6 +143,7 @@ pub async fn listen_for_jobs(db: sqlx::PgPool, wake: Arc<Notify>, shutdown: Canc
 async fn handle(ctx: &Context, job: Job, shutdown: &CancellationToken) {
     if job.out_of_attempts() {
         tracing::error!(job_id = %job.id, attempts = job.attempts, "job keeps crashing its worker; giving up");
+        metrics::counter!("worker_jobs_total", "kind" => job.kind.clone(), "outcome" => "exhausted").increment(1);
         give_up(
             ctx,
             &job,
@@ -163,6 +164,7 @@ async fn handle(ctx: &Context, job: Job, shutdown: &CancellationToken) {
         })
     };
 
+    let started = std::time::Instant::now();
     let result = if job.kind == REST_KIND {
         pipeline::process_rest(ctx, &job, &cancel).await
     } else {
@@ -170,7 +172,27 @@ async fn handle(ctx: &Context, job: Job, shutdown: &CancellationToken) {
     };
     heartbeat.abort();
     relay.abort();
+    record_outcome(&job, &result, started.elapsed());
     settle(ctx, &job, result, shutdown.is_cancelled()).await;
+}
+
+/// One job finished (or did not): how it ended and how long it took, by kind. The outcome is a fixed word and the
+/// rejection `code` comes from a fixed set, so neither can grow without bound.
+fn record_outcome(job: &Job, result: &Result<(), JobError>, took: Duration) {
+    let outcome = match result {
+        Ok(()) => "done",
+        Err(JobError::Cancelled) => "cancelled",
+        Err(JobError::Permanent { .. }) => "rejected",
+        Err(JobError::Transient(_)) => "transient_error",
+        Err(JobError::Encode(_)) => "encode_error",
+    };
+    metrics::counter!("worker_jobs_total", "kind" => job.kind.clone(), "outcome" => outcome)
+        .increment(1);
+    metrics::histogram!("worker_job_seconds", "kind" => job.kind.clone(), "outcome" => outcome)
+        .record(took.as_secs_f64());
+    if let Err(JobError::Permanent { code, .. }) = result {
+        metrics::counter!("worker_job_rejections_total", "code" => *code).increment(1);
+    }
 }
 
 async fn heartbeat(ctx: Context, job: Job, cancel: CancellationToken) {
@@ -260,5 +282,77 @@ async fn give_up(ctx: &Context, job: &Job, code: &str, detail: &str) {
     .await;
     if let Err(err) = result {
         tracing::error!(error = ?err, job_id = %job.id, "could not record the failure");
+    }
+}
+
+#[cfg(test)]
+mod metric_tests {
+    use super::*;
+
+    fn job(kind: &str) -> Job {
+        Job {
+            id: uuid::Uuid::new_v4(),
+            kind: kind.to_owned(),
+            payload: serde_json::json!({}),
+            attempts: 1,
+            max_attempts: 5,
+        }
+    }
+
+    #[test]
+    fn a_job_is_counted_by_kind_and_a_fixed_outcome_and_a_rejection_by_its_code() {
+        zeno_core::metrics::install("worker");
+        let first = job("transcode");
+        record_outcome(&first, &Ok(()), Duration::from_secs(3));
+        record_outcome(
+            &first,
+            &Err(JobError::Permanent {
+                code: "unsupported_codec",
+                detail: "a path or a name that must not leak".into(),
+            }),
+            Duration::from_secs(1),
+        );
+        record_outcome(
+            &job("transcode_rest"),
+            &Err(JobError::Encode("ffmpeg said no".into())),
+            Duration::from_secs(2),
+        );
+
+        let page = zeno_core::metrics::render().unwrap();
+        let has = |fragments: &[&str]| {
+            page.lines()
+                .any(|line| !line.starts_with('#') && fragments.iter().all(|f| line.contains(f)))
+        };
+        assert!(
+            has(&[
+                "worker_jobs_total{",
+                "kind=\"transcode\"",
+                "outcome=\"done\""
+            ]),
+            "{page}"
+        );
+        assert!(has(&[
+            "worker_jobs_total{",
+            "kind=\"transcode\"",
+            "outcome=\"rejected\""
+        ]));
+        assert!(has(&[
+            "worker_jobs_total{",
+            "kind=\"transcode_rest\"",
+            "outcome=\"encode_error\""
+        ]));
+        assert!(has(&[
+            "worker_job_rejections_total{",
+            "code=\"unsupported_codec\""
+        ]));
+        assert!(has(&[
+            "worker_job_seconds_bucket{",
+            "kind=\"transcode\"",
+            "le=\"5\""
+        ]));
+        assert!(
+            !page.contains("must not leak") && !page.contains("ffmpeg said no"),
+            "an error's text is never a label"
+        );
     }
 }

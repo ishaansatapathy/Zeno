@@ -66,6 +66,14 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let bind_addr = config.core.bind_addr;
+    // Metrics are served only where the operator says (METRICS_ADDR, an internal address); unset means off.
+    let metrics_addr = zeno_core::metrics::addr_from_env().map_err(|err| anyhow::anyhow!(err))?;
+    if let Some(bound) = zeno_core::metrics::start("api", metrics_addr)
+        .await
+        .context("could not start the metrics endpoint")?
+    {
+        tracing::info!("metrics on {bound}");
+    }
     let state = AppState::new(
         db,
         config,
@@ -78,6 +86,7 @@ async fn main() -> anyhow::Result<()> {
     .with_views(zeno_core::views::ViewCounter::redis(redis));
 
     tracing::info!(provider = state.payments.name(), "payments ready");
+    zeno_api::observability::spawn_sampler(state.db.clone());
     zeno_api::auth::cleanup::spawn_periodic(state.clone());
 
     zeno_api::outbox::spawn_retry_loop(state.clone());

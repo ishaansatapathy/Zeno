@@ -1,0 +1,19 @@
+# An example scrape configuration. Adjust the targets to the internal addresses the services are bound to
+# (METRICS_ADDR). The metrics endpoint is for the operator's network only: never publish it through the public proxy.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - prometheus-alerts.yml
+
+scrape_configs:
+  - job_name: zeno-api
+    static_configs:
+      - targets: ["10.0.0.5:9100"]
+  - job_name: zeno-keyserver
+    static_configs:
+      - targets: ["10.0.0.6:9100"]
+  - job_name: zeno-worker
+    static_configs:
+      - targets: ["10.0.0.7:9100"]

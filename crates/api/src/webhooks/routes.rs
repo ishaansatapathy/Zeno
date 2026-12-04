@@ -74,6 +74,7 @@ async fn razorpay(
         )
         .await?;
         tracing::warn!("webhook with a missing or invalid signature");
+        metrics::counter!("webhook_events_total", "outcome" => "bad_signature").increment(1);
         return Err(ApiError::unauthorized(
             "invalid_signature",
             "The webhook signature is missing or invalid.",
@@ -82,8 +83,14 @@ async fn razorpay(
 
     let id = event_id(&headers, &body);
     let answer = match service::receive(&state, &id, &body).await? {
-        Received::Handled(outcome) => json!({"received": true, "outcome": outcome.as_str()}),
-        Received::Duplicate => json!({"received": true, "duplicate": true}),
+        Received::Handled(outcome) => {
+            metrics::counter!("webhook_events_total", "outcome" => outcome.as_str()).increment(1);
+            json!({"received": true, "outcome": outcome.as_str()})
+        }
+        Received::Duplicate => {
+            metrics::counter!("webhook_events_total", "outcome" => "duplicate").increment(1);
+            json!({"received": true, "duplicate": true})
+        }
     };
     Ok((StatusCode::OK, Json(answer)))
 }

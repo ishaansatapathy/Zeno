@@ -155,6 +155,7 @@ async fn start_with_video(
     if open >= limit {
         // Keep the stale sessions ended even though this start is refused.
         tx.commit().await?;
+        metrics::counter!("stream_limit_hits_total").increment(1);
         return Err(conflict(
             "stream_limit",
             format!(
