@@ -79,7 +79,7 @@ async function account() {
   const session = new Session();
   const email = `first.play.${Date.now().toString(36)}@example.com`;
   const password = "correct horse battery staple";
-  const registered = await session.call("POST", "/v1/auth/register", { name: "Asha Rao", email, password, role: "creator" });
+  const registered = await session.call("POST", "/v1/auth/register", { name: "Asha Rao", email, password, role: "creator", age_confirmed: true });
   if (registered.status !== 202) throw new Error(`register: ${registered.status} ${registered.text}`);
   let token = null;
   for (let i = 0; i < 100 && !token; i += 1) {

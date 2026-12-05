@@ -97,7 +97,7 @@ const file = fs.readFileSync(video);
 
 const api = await pwRequest.newContext({ baseURL: BASE });
 const email = `playback.${Date.now().toString(36)}@example.com`;
-await api.post("/v1/auth/register", { data: { name: "Playback Check", email, password: "correct horse battery staple", role: "creator" } });
+await api.post("/v1/auth/register", { data: { name: "Playback Check", email, password: "correct horse battery staple", role: "creator", age_confirmed: true } });
 let token = null;
 for (let tries = 0; tries < 80 && !token; tries += 1) {
   token = mailedToken(email);
@@ -133,7 +133,7 @@ if (TEAM) {
     const page = await browser.newPage({ baseURL: BASE });
     const viewer = `team-viewer.${Date.now().toString(36)}@example.com`;
     const password = "correct horse battery staple";
-    await requireOk(await page.request.post("/v1/auth/register", { data: { name: "Team Viewer", email: viewer, password, role: "student" } }), "register viewer");
+    await requireOk(await page.request.post("/v1/auth/register", { data: { name: "Team Viewer", email: viewer, password, role: "student", age_confirmed: true } }), "register viewer");
     await requireOk(await page.request.post("/v1/auth/verify-email", { data: { token: await waitForMail(viewer, "verify-email") } }), "verify viewer");
     await requireOk(await page.request.post("/v1/auth/login", { data: { email: viewer, password } }), "sign in viewer");
     await requireOk(await api.post(`/v1/workspaces/${workspace.id}/invites`, { data: { email: viewer, role: "member" } }), "invite viewer");
