@@ -424,6 +424,16 @@ but at their next request; a workspace is soft-deleted and nothing purges it; de
 leaves a workspace with no owner (account deletion is planned: it has to hand over or end them); no notice goes to
 somebody who is removed or whose role changes; no audit trail of who changed what.
 
+## Containers
+
+Images, the production compose file, the edge, and the database's TLS and roles are in `docs/runbooks/containers.md`. What
+the code does for them: every binary stops on SIGTERM through `zeno_core::shutdown::signal` (the key server and the live
+service used to listen for Ctrl-C only); a secret can be given as `NAME_FILE` instead of `NAME` (`zeno_core::config::var`
+and `checked_var`: both set is refused, an unreadable file is an error that names the setting, never the path); each
+binary answers `--healthcheck` for images that have no shell (`zeno_core::probe`); `api --migrate` applies the schema as the
+role that owns it and exits, and `MIGRATE_ON_START=false` stops a development API from trying to migrate as a role that
+may not. The API still refuses `APP_ENV=production` until a mail transport and mandatory staff second-factor exist.
+
 ## Observability
 
 The API, the key server and the worker each serve `GET /metrics` (Prometheus text format) on **`METRICS_ADDR`**, an internal
