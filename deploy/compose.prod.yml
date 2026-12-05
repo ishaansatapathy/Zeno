@@ -1,0 +1,366 @@
+# Zeno on one host: Caddy (the only published ports), the web app, the API, the key server, the worker,
+# Postgres and Redis. Object storage is external (R2, B2, S3): browsers upload to it directly.
+#
+#   deploy/scripts/init-secrets.sh                     # once: passwords, keys, the database certificate
+#   cp deploy/prod.env.example deploy/prod.env         # then fill it in
+#   docker compose --env-file deploy/prod.env -f deploy/compose.prod.yml up -d
+#
+# What this file promises, and where it is checked:
+#  - Only Caddy publishes ports (80, 443). Postgres, Redis, the key server, the API and the metrics ports are
+#    reachable only on the compose networks.   -> deploy/scripts/check-compose.sh
+#  - Every container runs as an unprivileged user with a read-only root filesystem, no capabilities it does not
+#    need, and no way to gain privileges.      -> deploy/scripts/check-compose.sh, deploy/scripts/smoke.sh
+#  - Secrets are files under /run/secrets, never environment variables.
+#  - The database is reached over TLS, as three different roles (see deploy/postgres/init-roles.sh).
+#  - SIGTERM stops each service cleanly inside its stop_grace_period (measured by deploy/scripts/smoke.sh).
+#
+# NOTE: the API still refuses to start with APP_ENV=production. It needs a real mail transport and mandatory
+# staff second-factor, which are not built yet (crates/api/src/main.rs). Until they are, this stack cannot serve
+# production traffic; it can be run with APP_ENV=development (deploy/compose.smoke.yml does) to prove the rest.
+
+name: zeno
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# Applied to every service that runs our code.
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+  # TZ is UTC unless set; nothing here depends on the host's zone (the schema's day boundaries are explicit).
+  environment: &common-env
+    LOG_FORMAT: json
+    RUST_LOG: ${RUST_LOG:-info,sqlx=warn}
+
+networks:
+  # Caddy and everything it forwards to.
+  edge: {}
+  # No route to the internet: Postgres, Redis and the services that talk to them.
+  backend:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.29.0.0/24
+  # Services that must reach the outside (object storage, the payment provider).
+  egress: {}
+
+volumes:
+  postgres_data:
+  redis_data:
+  worker_work:
+  caddy_data:
+  caddy_config:
+
+secrets:
+  pg_admin_password:    { file: ./secrets/pg_admin_password }
+  pg_migrator_password: { file: ./secrets/pg_migrator_password }
+  pg_app_password:      { file: ./secrets/pg_app_password }
+  pg_readonly_password: { file: ./secrets/pg_readonly_password }
+  pg_ca_cert:           { file: ./secrets/pg_ca_cert }
+  pg_server_cert:       { file: ./secrets/pg_server_cert }
+  pg_server_key:        { file: ./secrets/pg_server_key }
+  redis_password:       { file: ./secrets/redis_password }
+  database_url_app:      { file: ./secrets/database_url_app }
+  database_url_migrator: { file: ./secrets/database_url_migrator }
+  redis_url:            { file: ./secrets/redis_url }
+  jwt_access_secret:    { file: ./secrets/jwt_access_secret }
+  playback_token_secret: { file: ./secrets/playback_token_secret }
+  content_key_secret:   { file: ./secrets/content_key_secret }
+  s3_access_key:        { file: ./secrets/s3_access_key }
+  s3_secret_key:        { file: ./secrets/s3_secret_key }
+  razorpay_key_id:      { file: ./secrets/razorpay_key_id }
+  razorpay_key_secret:  { file: ./secrets/razorpay_key_secret }
+  razorpay_webhook_secret: { file: ./secrets/razorpay_webhook_secret }
+
+services:
+  # ---- the edge ---------------------------------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      APP_ADDR: ${APP_ADDR:?set APP_ADDR, for example app.example.com}
+      KEYS_ADDR: ${KEYS_ADDR:?set KEYS_ADDR, for example keys.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL, where Let's Encrypt writes about an expiring certificate}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data   # certificates: losing it means re-issuing, and the CA rate-limits that
+      - caddy_config:/config
+    tmpfs: [/tmp]
+    # Caddy answers on its admin port (inside the container only) once its configuration is loaded.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks: [edge]
+    depends_on:
+      web: { condition: service_healthy }
+      api: { condition: service_healthy }
+      keyserver: { condition: service_healthy }
+    stop_grace_period: 15s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256M }
+
+  web:
+    <<: *hardened
+    build: { context: .., dockerfile: deploy/docker/web.Dockerfile }
+    image: ${ZENO_IMAGE_PREFIX:-zeno}/web:${ZENO_VERSION:-dev}
+    environment:
+      <<: *common-env
+      SITE_URL: https://${APP_ADDR}
+      # Server-side rendering asks the API over the compose network, not through Caddy.
+      API_URL: http://api:8080
+    tmpfs:
+      - /tmp
+      - /app/.next/cache # Next's image cache; lost on restart, which is fine
+    networks: [edge]
+    stop_grace_period: 15s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512M }
+
+  # ---- the application --------------------------------------------------------------------------------------
+  # Applies the schema as the role that owns it, then exits. Everything that uses the database waits for it.
+  migrate:
+    <<: *hardened
+    restart: "no"
+    build: { context: .., dockerfile: deploy/docker/rust.Dockerfile, target: api }
+    image: ${ZENO_IMAGE_PREFIX:-zeno}/api:${ZENO_VERSION:-dev}
+    command: ["--migrate"]
+    environment:
+      <<: *common-env
+      DATABASE_URL_FILE: /run/secrets/database_url_migrator
+    secrets: [database_url_migrator, pg_ca_cert]
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256M }
+
+  api:
+    <<: *hardened
+    build: { context: .., dockerfile: deploy/docker/rust.Dockerfile, target: api }
+    image: ${ZENO_IMAGE_PREFIX:-zeno}/api:${ZENO_VERSION:-dev}
+    environment:
+      <<: *common-env
+      APP_ENV: ${APP_ENV:-production}
+      BIND_ADDR: 0.0.0.0:8080
+      METRICS_ADDR: 0.0.0.0:9100
+      DATABASE_URL_FILE: /run/secrets/database_url_app
+      REDIS_URL_FILE: /run/secrets/redis_url
+      JWT_ACCESS_SECRET_FILE: /run/secrets/jwt_access_secret
+      PLAYBACK_TOKEN_SECRET_FILE: /run/secrets/playback_token_secret
+      CONTENT_KEY_SECRET_FILE: /run/secrets/content_key_secret
+      S3_ACCESS_KEY_FILE: /run/secrets/s3_access_key
+      S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
+      S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-${S3_ENDPOINT}}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_PATH_STYLE: ${S3_PATH_STYLE:-false}
+      CLIENT_URL: https://${APP_ADDR}
+      KEY_SERVER_URL: https://${KEYS_ADDR}
+      COOKIE_SECURE: "true"
+      # Caddy is the one proxy in front.
+      TRUSTED_PROXY_HOPS: "1"
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-razorpay}
+      RAZORPAY_KEY_ID_FILE: /run/secrets/razorpay_key_id
+      RAZORPAY_KEY_SECRET_FILE: /run/secrets/razorpay_key_secret
+      RAZORPAY_WEBHOOK_SECRET_FILE: /run/secrets/razorpay_webhook_secret
+    secrets:
+      - database_url_app
+      - pg_ca_cert
+      - redis_url
+      - jwt_access_secret
+      - playback_token_secret
+      - content_key_secret
+      - s3_access_key
+      - s3_secret_key
+      - razorpay_key_id
+      - razorpay_key_secret
+      - razorpay_webhook_secret
+    networks: [edge, backend, egress]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    # In-flight requests finish, then queued mail and view counts are flushed (up to 10 s each).
+    stop_grace_period: 45s
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 1G }
+
+  keyserver:
+    <<: *hardened
+    build: { context: .., dockerfile: deploy/docker/rust.Dockerfile, target: keyserver }
+    image: ${ZENO_IMAGE_PREFIX:-zeno}/keyserver:${ZENO_VERSION:-dev}
+    environment:
+      <<: *common-env
+      APP_ENV: ${APP_ENV:-production}
+      KEYSERVER_BIND_ADDR: 0.0.0.0:8081
+      METRICS_ADDR: 0.0.0.0:9100
+      DATABASE_URL_FILE: /run/secrets/database_url_app
+      REDIS_URL_FILE: /run/secrets/redis_url
+      PLAYBACK_TOKEN_SECRET_FILE: /run/secrets/playback_token_secret
+      CONTENT_KEY_SECRET_FILE: /run/secrets/content_key_secret
+      CLIENT_URL: https://${APP_ADDR}
+      TRUSTED_PROXY_HOPS: "1"
+    secrets: [database_url_app, pg_ca_cert, redis_url, playback_token_secret, content_key_secret]
+    # No route out: it needs the database and Redis only.
+    networks: [edge, backend]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256M }
+
+  worker:
+    <<: *hardened
+    build: { context: .., dockerfile: deploy/docker/rust.Dockerfile, target: worker }
+    image: ${ZENO_IMAGE_PREFIX:-zeno}/worker:${ZENO_VERSION:-dev}
+    environment:
+      <<: *common-env
+      METRICS_ADDR: 0.0.0.0:9100
+      DATABASE_URL_FILE: /run/secrets/database_url_app
+      CONTENT_KEY_SECRET_FILE: /run/secrets/content_key_secret
+      S3_ACCESS_KEY_FILE: /run/secrets/s3_access_key
+      S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
+      S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_PATH_STYLE: ${S3_PATH_STYLE:-false}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
+      ENCODE_THREADS: ${ENCODE_THREADS:-0}
+    secrets: [database_url_app, pg_ca_cert, content_key_secret, s3_access_key, s3_secret_key]
+    networks: [backend, egress]
+    volumes:
+      # Source files and renditions are staged here while ffmpeg works: gigabytes, so a disk, not memory.
+      - worker_work:/work
+    tmpfs: [/tmp]
+    # ffmpeg shares frames through /dev/shm; the container default (64 MB) is too small for large inputs.
+    shm_size: 512m
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    # A running encode is cancelled and its job released at once on SIGTERM, so this is generous, not needed.
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits: { cpus: "4", memory: 3G }
+
+  # ---- state -------------------------------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # No `init: true`: the stock entrypoint hands over to `postgres` as PID 1, which handles SIGTERM itself. An init
+    # process running as root cannot signal it with every capability dropped (tini fails with "Operation not
+    # permitted", and the database is then killed instead of shut down).
+    logging: *logging
+    entrypoint: ["/entrypoint.sh"]
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/var/lib/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/var/lib/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - listen_addresses=*
+      # Logs go to stderr (the container's log); slow statements are worth seeing.
+      - -c
+      - log_min_duration_statement=500
+    environment:
+      POSTGRES_USER: zeno_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin_password
+      POSTGRES_DB: zeno
+    secrets:
+      - pg_admin_password
+      - pg_migrator_password
+      - pg_app_password
+      - pg_readonly_password
+      - pg_server_cert
+      - pg_server_key
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/entrypoint.sh:/entrypoint.sh:ro
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    read_only: true
+    # The TLS key is copied into a memory-backed directory by entrypoint.sh, so it never lands on the volume.
+    tmpfs: [/tmp, /run/postgresql, /var/lib/postgresql/tls]
+    # The stock entrypoint starts as root, fixes ownership of the data directory and drops to `postgres`.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zeno_admin -d zeno"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    networks: [backend]
+    # A fast shutdown rolls back open transactions and checkpoints; a database killed mid-write recovers
+    # from its log on the next start, but it is slower and not a thing to rely on.
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 2G }
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    # The stock entrypoint only drops root for a plain `redis-server` command, and this one needs a shell to read the
+    # password file, so the unprivileged user is named here.
+    user: "999:999"
+    # The password is read from the secret file when the container starts.
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$(cat /run/secrets/redis_password)" --appendonly yes --maxmemory 192mb --maxmemory-policy noeviction
+    secrets: [redis_password]
+    volumes:
+      - redis_data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/redis_password)\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [backend]
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256M }

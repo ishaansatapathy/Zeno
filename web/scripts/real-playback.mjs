@@ -26,10 +26,12 @@ const option = (name, fallback) => {
 };
 const apiLog = option("api-log");
 if (!apiLog) {
-  console.error("Usage: node scripts/real-playback.mjs --api-log <the API's JSON log> [--base http://localhost:3000] [--seconds 60] [--team]");
+  console.error("Usage: node scripts/real-playback.mjs --api-log <the API's JSON log> [--base http://localhost:3000] [--keys :8081] [--seconds 60] [--team]");
   process.exit(2);
 }
 const BASE = option("base", "http://localhost:3000");
+// A fragment of the key server's address, to tell its requests from the rest (a deployment may serve it elsewhere).
+const KEYS = option("keys", ":8081");
 const SECONDS = Number(option("seconds", "60"));
 const TEAM = args.includes("--team");
 // `--keys-only` shuts the player's own check of its link out, so what ends a revoked viewing is the key server
@@ -197,7 +199,7 @@ let playlist = null;
 page.on("response", async (response) => {
   const url = response.url();
   if (response.request().method() === "POST" && url.endsWith("/play")) playlist = (await response.json().catch(() => ({}))).playback?.playlist_url ?? null;
-  const kind = url.includes(":8081") ? "key" : url.includes(":9000") ? "segment" : url.includes("/v1/play/") ? "playlist" : null;
+  const kind = url.includes(KEYS) ? "key" : url.includes(":9000") ? "segment" : url.includes("/v1/play/") ? "playlist" : null;
   if (kind) requests.push({ at: Date.now(), kind, status: response.status() });
 });
 

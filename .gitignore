@@ -32,3 +32,10 @@ web/playwright-report/
 extension/dist/
 extension/test-results/
 extension/playwright-report/
+
+# Generated secrets and certificates for deploy/compose.prod.yml (see deploy/scripts/init-secrets.sh)
+deploy/secrets/
+
+# Deployment settings
+deploy/prod.env
+deploy/smoke.env

@@ -9,6 +9,9 @@ const api = (process.env.API_URL ?? "http://127.0.0.1:8080").replace(/\/+$/, "")
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // The container image is built with NEXT_OUTPUT=standalone: a server and only the files it needs.
+  // Left off otherwise, so `next start` (used by the browser tests) behaves as before.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   reactStrictMode: true,
   images: { formats: ["image/avif", "image/webp"] },
   // The app lives in web/, with its own lockfile. Say so, rather than let Next guess from

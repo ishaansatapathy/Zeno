@@ -1,0 +1,8 @@
+# Only what the Rust build reads goes into the build context.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates
+!deploy/migrations
+**/target

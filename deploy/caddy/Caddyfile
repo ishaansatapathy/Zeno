@@ -1,0 +1,89 @@
+# The only thing on the internet. Two hostnames: the app (pages, and the API under /v1) and the key server.
+# APP_ADDR and KEYS_ADDR are set in deploy/prod.env: a bare hostname (`app.example.com`) gets a certificate
+# from Let's Encrypt automatically and is served over HTTP/1.1, HTTP/2 and HTTP/3. `http://host:port` is served
+# in clear text and is only for a local trial (deploy/compose.smoke.yml).
+{
+	# Where Let's Encrypt writes if the certificate has a problem. Unset means no notices.
+	email {$ACME_EMAIL}
+	servers {
+		protocols h1 h2 h3
+		# Slow clients are cut off rather than allowed to hold connections.
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+(security_headers) {
+	header {
+		# Browsers use HTTPS only for two years, including subdomains. Not `preload`: that is a promise that
+		# cannot be taken back quickly, and is a decision for the owner of the domain.
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=()"
+		-Server
+		-X-Powered-By
+	}
+}
+
+{$APP_ADDR} {
+	import security_headers
+	encode zstd gzip
+
+	# Payment webhooks are small JSON bodies. (The API enforces its own 64 KiB limit; this stops a large body
+	# before it reaches it.)
+	@webhooks path /v1/webhooks/*
+	handle @webhooks {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy api:8080
+	}
+
+	# The API. Its largest upload is a 5 MiB image; the rest are small JSON. Video goes straight to object storage.
+	handle /v1/* {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy api:8080
+	}
+
+	# Everything else is the web app.
+	handle {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy web:3000
+	}
+
+	log {
+		# One JSON line per request, to the container's log. No query strings: a link can carry a token.
+		output stdout
+		format filter {
+			wrap json
+			request_uri query delete
+			request>headers>Cookie delete
+			request>headers>Authorization delete
+		}
+	}
+}
+
+{$KEYS_ADDR} {
+	import security_headers
+	# Key requests are tiny GETs.
+	request_body {
+		max_size 4KB
+	}
+	reverse_proxy keyserver:8081
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request_uri query delete
+			request>headers>Cookie delete
+			request>headers>Authorization delete
+		}
+	}
+}

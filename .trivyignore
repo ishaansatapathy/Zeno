@@ -1,0 +1,8 @@
+# Findings the image scan is told to accept, each with why and until when. An entry that has passed its date
+# stops being ignored, so it cannot be forgotten.
+#
+# libssl3 3.0.20 in gcr.io/distroless/cc-debian12 (the api, keyserver and live images). Fixed in Debian as
+# 3.0.22-1~deb12u2, but the newest distroless image (checked 5 Dec 2026) still carries 3.0.20, and it has no
+# package manager to patch it with. Our binaries use rustls, not OpenSSL, and nothing in these images speaks
+# DTLS (the issue is a disclosure in DTLS handshake retransmission). Remove this when distroless is rebuilt.
+CVE-2026-84782 exp:2027-01-15

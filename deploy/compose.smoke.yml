@@ -1,0 +1,69 @@
+# A local trial of compose.prod.yml: the same services, images and hardening, with what a laptop lacks swapped in.
+#
+#   deploy/scripts/smoke.sh        # builds, starts, checks, and (with --keep) leaves it running
+#
+# What differs from production, and why:
+#  - APP_ENV=development: the API refuses production until mail and staff second-factor exist. In development it
+#    prints emails to its log, which is how the scripts read confirmation links. Do not put real users here.
+#  - MinIO stands in for R2/B2, published on 127.0.0.1:9000 because the browser uploads to it directly.
+#  - Caddy serves plain HTTP on 127.0.0.1:8088: the app as http://localhost:8088 and the key server as
+#    http://127.0.0.1:8088, two different origins as in production, with no certificate to issue.
+name: zeno-smoke
+
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:8088:8088"
+    environment:
+      APP_ADDR: http://localhost:8088
+      KEYS_ADDR: http://127.0.0.1:8088
+      ACME_EMAIL: nobody@localhost
+  web:
+    environment:
+      SITE_URL: http://localhost:8088
+  api:
+    environment:
+      APP_ENV: development
+      MIGRATE_ON_START: "false"
+      CLIENT_URL: http://localhost:8088
+      KEY_SERVER_URL: http://127.0.0.1:8088
+      COOKIE_SECURE: "false"
+      PAYMENT_PROVIDER: fake
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: http://127.0.0.1:9000
+      S3_BUCKET: zeno-media
+      S3_REGION: us-east-1
+      S3_PATH_STYLE: "true"
+    depends_on:
+      minio: { condition: service_healthy }
+  keyserver:
+    environment:
+      APP_ENV: development
+      CLIENT_URL: http://localhost:8088
+  worker:
+    environment:
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: zeno-media
+      S3_REGION: us-east-1
+      S3_PATH_STYLE: "true"
+    depends_on:
+      minio: { condition: service_healthy }
+  minio:
+    image: bitnamilegacy/minio@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
+    environment:
+      MINIO_ROOT_USER: zeno-dev
+      MINIO_ROOT_PASSWORD: zeno-dev-secret
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:8088
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - minio_data:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [egress]
+
+volumes:
+  minio_data:
