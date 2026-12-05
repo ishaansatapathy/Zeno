@@ -6,7 +6,7 @@ use crate::auth::tokens::TokenKeys;
 use crate::invoices::InvoicesConfig;
 use crate::ledger::LedgerConfig;
 use crate::payments::PaymentsConfig;
-use zeno_core::config::{keyring_from_env, parse_or, required, Config, ConfigError};
+use zeno_core::config::{keyring_from_env, parse_or, required, var, Config, ConfigError};
 use zeno_core::playback::PlaybackSigner;
 use zeno_core::storage::StorageConfig;
 
@@ -70,13 +70,12 @@ impl ApiConfig {
             if name == "JWT_ACCESS_SECRETS" {
                 jwt_ring.clone()
             } else {
-                std::env::var(name).ok()
+                var(name)
             }
         })?);
-        let share_view_secret = std::env::var("SHARE_VIEW_SECRET")
-            .ok()
+        let share_view_secret = var("SHARE_VIEW_SECRET")
             .filter(|secret| !secret.trim().is_empty())
-            .or_else(|| std::env::var("JWT_ACCESS_SECRET").ok())
+            .or_else(|| var("JWT_ACCESS_SECRET"))
             .ok_or(ConfigError::Missing("SHARE_VIEW_SECRET"))?;
         let cookie_secure = parse_or("COOKIE_SECURE", false)?;
         let trusted_proxy_hops = parse_or("TRUSTED_PROXY_HOPS", 0usize)?;

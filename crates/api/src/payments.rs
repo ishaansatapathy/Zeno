@@ -29,7 +29,7 @@ pub enum PaymentsConfig {
 
 impl PaymentsConfig {
     pub fn from_env(production: bool) -> Result<Self, ConfigError> {
-        Self::from_lookup(|name| std::env::var(name).ok(), production)
+        Self::from_lookup(zeno_core::config::var, production)
     }
 
     /// `from_env` with the environment passed in, so every rule can be tested without touching
@@ -153,6 +153,7 @@ mod tests {
         match result {
             Err(ConfigError::Missing(name)) => name.to_owned(),
             Err(ConfigError::Invalid { name, .. }) => name.to_owned(),
+            Err(ConfigError::SecretFile { setting, .. }) => setting,
             Ok(_) => panic!("expected an error"),
         }
     }

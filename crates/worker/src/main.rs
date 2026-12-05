@@ -22,6 +22,19 @@ async fn main() -> anyhow::Result<()> {
         logs.init();
     }
 
+    // `worker --healthcheck`: the worker serves nothing but its metrics, so that is what is asked. Deployments
+    // that run it set METRICS_ADDR; without it there is nothing to ask and the check fails loudly.
+    if std::env::args().nth(1).as_deref() == Some("--healthcheck") {
+        let ok = match zeno_core::metrics::addr_from_env() {
+            Ok(Some(addr)) => zeno_core::probe::http_ok(addr, "/metrics").await,
+            _ => {
+                eprintln!("METRICS_ADDR must be set for the worker health check");
+                false
+            }
+        };
+        std::process::exit(i32::from(!ok));
+    }
+
     let config = WorkerConfig::from_env().context("invalid configuration")?;
     // A connection each for the runners, one that listens for announcements, and a few spare.
     let pool_size = u32::try_from(config.concurrency + config.rest_concurrency).unwrap_or(2) + 4;
@@ -51,7 +64,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn({
         let shutdown = shutdown.clone();
         async move {
-            wait_for_signal().await;
+            zeno_core::shutdown::signal().await;
             tracing::info!("shutting down; releasing the current job");
             shutdown.cancel();
         }
@@ -80,24 +93,4 @@ async fn main() -> anyhow::Result<()> {
         let _ = runner.await;
     }
     Ok(())
-}
-
-async fn wait_for_signal() {
-    let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    #[cfg(unix)]
-    let terminate = async {
-        if let Ok(mut signal) =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-        {
-            signal.recv().await;
-        }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-    tokio::select! {
-        _ = ctrl_c => {},
-        _ = terminate => {},
-    }
 }

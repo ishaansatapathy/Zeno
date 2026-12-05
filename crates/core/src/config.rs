@@ -9,14 +9,73 @@ pub enum ConfigError {
     Missing(&'static str),
     #[error("invalid value for {name}: {reason}")]
     Invalid { name: &'static str, reason: String },
+    /// A secret given as a file (`NAME_FILE`). Carries the setting's name, never the path or contents.
+    #[error("{setting}: {reason}")]
+    SecretFile {
+        setting: String,
+        reason: &'static str,
+    },
 }
 
-/// Reads a required variable; empty or whitespace-only counts as missing.
+/// Reads a required variable; empty or whitespace-only counts as missing. A secret may be given as a
+/// file instead, see [`checked_var`].
 pub fn required(name: &'static str) -> Result<String, ConfigError> {
-    match std::env::var(name) {
-        Ok(value) if !value.trim().is_empty() => Ok(value),
-        _ => Err(ConfigError::Missing(name)),
+    checked_var(name)?.ok_or(ConfigError::Missing(name))
+}
+
+/// The value of `name`, or `None` if it is unset, empty, or its `NAME_FILE` could not be read.
+/// Use [`checked_var`] where the difference matters; this is for lookups that only want a value.
+pub fn var(name: &str) -> Option<String> {
+    read_var(
+        name,
+        std::env::var(name).ok(),
+        std::env::var(format!("{name}_FILE")).ok(),
+    )
+    .ok()
+    .flatten()
+}
+
+/// Like [`var`], but a `NAME_FILE` that cannot be read is an error rather than a missing value.
+///
+/// A deployment can mount a secret as a file (Docker and Kubernetes put them under `/run/secrets`)
+/// and set `NAME_FILE` to its path, so the value never sits in the process environment, where
+/// `docker inspect` and crash reports can see it. Setting both `NAME` and `NAME_FILE` is refused:
+/// which one wins would be a guess. Diagnostics name the setting and never the path or the contents.
+pub fn checked_var(name: &'static str) -> Result<Option<String>, ConfigError> {
+    read_var(
+        name,
+        std::env::var(name).ok(),
+        std::env::var(format!("{name}_FILE")).ok(),
+    )
+}
+
+fn read_var(
+    name: &str,
+    direct: Option<String>,
+    path: Option<String>,
+) -> Result<Option<String>, ConfigError> {
+    let direct = direct.filter(|value| !value.trim().is_empty());
+    let Some(path) = path.filter(|value| !value.trim().is_empty()) else {
+        return Ok(direct);
+    };
+    let invalid = |reason: &'static str| ConfigError::SecretFile {
+        setting: format!("{name}_FILE"),
+        reason,
+    };
+    if direct.is_some() {
+        return Err(invalid("set this or the plain setting, not both"));
     }
+    const MAX_BYTES: u64 = 64 * 1024;
+    let mut secret = String::new();
+    std::fs::File::open(path.trim())
+        .and_then(|file| file.take(MAX_BYTES + 1).read_to_string(&mut secret))
+        .map_err(|_| invalid("could not read the file as UTF-8"))?;
+    if secret.len() as u64 > MAX_BYTES {
+        return Err(invalid("the file is larger than 64 KiB"));
+    }
+    // Secret files usually end in the newline `echo` added; that is not part of the secret.
+    let secret = secret.trim_end_matches(['\n', '\r']);
+    Ok((!secret.trim().is_empty()).then(|| secret.to_owned()))
 }
 
 /// A keyring can be injected as a value or projected as a file by the deployment's
@@ -168,6 +227,37 @@ mod tests {
         let missing = "path-with-sensitive-name";
         let error = read(None, Some(missing.into())).unwrap_err();
         assert!(!error.to_string().contains(missing));
+    }
+
+    #[test]
+    fn a_secret_file_is_read_trimmed_exclusive_and_its_errors_hide_the_path() {
+        let fixture = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(fixture.path(), "s3cret-value\r\n").unwrap();
+        let path = fixture.path().to_str().unwrap().to_owned();
+        assert_eq!(
+            read_var("X", None, Some(path.clone())).unwrap(),
+            Some("s3cret-value".into())
+        );
+        // Without a file, the plain variable is used; empty counts as unset.
+        assert_eq!(
+            read_var("X", Some("plain".into()), None).unwrap(),
+            Some("plain".into())
+        );
+        assert_eq!(read_var("X", Some("  ".into()), None).unwrap(), None);
+        assert_eq!(read_var("X", None, Some(String::new())).unwrap(), None);
+        // Both set is refused; the message names the setting.
+        let both = read_var("X", Some("plain".into()), Some(path)).unwrap_err();
+        assert!(both.to_string().contains("X_FILE"));
+        // An unreadable file is an error, not a quietly missing value, and does not print the path.
+        let missing = "path-with-sensitive-name";
+        let error = read_var("X", None, Some(missing.into())).unwrap_err();
+        assert!(error.to_string().contains("X_FILE"));
+        assert!(!error.to_string().contains(missing));
+        // A file with only a newline holds no secret.
+        let blank = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(blank.path(), "\n").unwrap();
+        let blank = blank.path().to_str().unwrap().to_owned();
+        assert_eq!(read_var("X", None, Some(blank)).unwrap(), None);
     }
 
     #[test]

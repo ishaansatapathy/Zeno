@@ -17,7 +17,7 @@ chrono.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 url.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "time", "net", "rt"] }
+tokio = { workspace = true, features = ["fs", "io-util", "time", "net", "rt", "signal", "macros"] }
 metrics.workspace = true
 metrics-exporter-prometheus.workspace = true
 async-trait.workspace = true

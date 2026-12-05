@@ -70,8 +70,7 @@ impl StorageConfig {
             Ok(value) if !value.trim().is_empty() => parse_url("S3_PUBLIC_ENDPOINT", &value)?,
             _ => endpoint.clone(),
         };
-        let (access_key, secret_key, session_token) =
-            credentials_from_lookup(|name| std::env::var(name).ok())?;
+        let (access_key, secret_key, session_token) = credentials_from_lookup(crate::config::var)?;
         Ok(Self {
             endpoint,
             public_endpoint,

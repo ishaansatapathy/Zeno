@@ -14,6 +14,12 @@ async fn main() -> anyhow::Result<()> {
         tracing_subscriber::fmt().with_env_filter(filter).init();
     }
 
+    // `keyserver --healthcheck`: what the container's health check runs (the image has no shell or curl).
+    if std::env::args().nth(1).as_deref() == Some("--healthcheck") {
+        let addr = zeno_core::config::parse_or("KEYSERVER_BIND_ADDR", "0.0.0.0:8081".parse()?)?;
+        std::process::exit(i32::from(!zeno_core::probe::http_ok(addr, "/health").await));
+    }
+
     let config = KeyServerConfig::from_env()?;
     // Only reads keys and touches sessions: a small pool is plenty.
     let db = sqlx::postgres::PgPoolOptions::new()
@@ -37,7 +43,8 @@ async fn main() -> anyhow::Result<()> {
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
+        zeno_core::shutdown::signal().await;
+        tracing::info!("shutting down");
     })
     .await?;
     Ok(())

@@ -22,6 +22,28 @@ async fn main() -> anyhow::Result<()> {
         logs.init();
     }
 
+    // `api --healthcheck`: what the container's health check runs (the image has no shell or curl).
+    if std::env::args().nth(1).as_deref() == Some("--healthcheck") {
+        let addr = zeno_core::config::parse_or("BIND_ADDR", "0.0.0.0:8080".parse()?)?;
+        std::process::exit(i32::from(!zeno_core::probe::http_ok(addr, "/health").await));
+    }
+
+    // Applies the schema and exits. Production runs it once per release, as a role that may change the
+    // schema, before the API (which runs as a role that may only read and write rows) is started.
+    // It needs only the database address, not the rest of the API's settings.
+    if std::env::args().nth(1).as_deref() == Some("--migrate") {
+        let url = zeno_core::config::required("DATABASE_URL")?;
+        let db = zeno_core::db::connect(&url, 2)
+            .await
+            .context("could not connect to Postgres")?;
+        zeno_core::db::MIGRATOR
+            .run(&db)
+            .await
+            .context("running migrations")?;
+        tracing::info!("migrations are up to date");
+        return Ok(());
+    }
+
     let config = ApiConfig::from_env().context("invalid configuration")?;
     if std::env::args().nth(1).as_deref() == Some("--rebuild-analytics") {
         let db = zeno_core::db::connect(&config.core.database_url, 2).await?;
@@ -42,7 +64,11 @@ async fn main() -> anyhow::Result<()> {
     let db = zeno_core::db::connect(&config.core.database_url, 10)
         .await
         .context("could not connect to Postgres")?;
-    if !config.core.env.is_production() {
+    // Development applies the schema as it starts. A deployment that applies it as a separate step, as a role
+    // the API does not log in as (deploy/compose.prod.yml), turns this off.
+    if !config.core.env.is_production()
+        && zeno_core::config::parse_or("MIGRATE_ON_START", true).context("invalid configuration")?
+    {
         zeno_core::db::MIGRATOR
             .run(&db)
             .await
@@ -110,7 +136,10 @@ async fn main() -> anyhow::Result<()> {
         listener,
         zeno_api::build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown_signal())
+    .with_graceful_shutdown(async {
+        zeno_core::shutdown::signal().await;
+        tracing::info!("shutting down");
+    })
     .await?;
 
     // Let queued emails and follow-up jobs finish, but never hang shutdown on them.
@@ -123,26 +152,4 @@ async fn main() -> anyhow::Result<()> {
     )
     .await;
     Ok(())
-}
-
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    #[cfg(unix)]
-    let terminate = async {
-        if let Ok(mut signal) =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-        {
-            signal.recv().await;
-        }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
-    tokio::select! {
-        _ = ctrl_c => {},
-        _ = terminate => {},
-    }
-    tracing::info!("shutting down");
 }
