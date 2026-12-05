@@ -14,6 +14,10 @@ members = [
 debug = "line-tables-only"
 incremental = false
 
+# Release binaries go into container images: no symbols (smaller, and nothing to scan for).
+[profile.release]
+strip = "symbols"
+
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
@@ -34,7 +38,7 @@ http-body-util = "0.1"
 async-trait = "0.1"
 
 # data
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid", "chrono", "json", "ipnetwork"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "chrono", "json", "ipnetwork"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
 uuid = { version = "1.10", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
