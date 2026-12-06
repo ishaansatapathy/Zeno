@@ -13,7 +13,7 @@ On every push to `main` and every pull request (`.github/workflows/ci.yml`):
 | `web` | type check, unit tests, the generated API types match `docs/openapi.json` |
 | `e2e` | the browser suite against a real API, worker and key server |
 | `extension` | the extension's unit and browser tests |
-| `audit` | `cargo audit` (two ignores, each with its reason in `.cargo/audit.toml`) |
+| `audit` | `cargo audit` (two ignores, each with its reason in `.cargo/audit.toml`), and `cargo deny check licenses bans sources` (`deny.toml`: an allow-list of licences, no OpenSSL or native-tls, crates.io only) |
 | `containers` | builds every image, starts the production stack with the trial overrides, runs `deploy/scripts/smoke.sh`, then scans each image (Trivy, fixable HIGH and CRITICAL; one dated ignore in `.trivyignore`) |
 
 **Migration lint** (`rust` job): from migration 0010 on, a migration may not contain `drop table`, `drop column`, `rename
@@ -71,7 +71,7 @@ history; no force-push to `main`; tags matching `v*` restricted to the maintaine
 ## Not done
 
 Everything after step 1 of "the intended flow" is not built: there is no registry, no staging host (Day 45), no deploy job,
-no approval gate, and nothing here has been rehearsed. Also not done: `cargo deny` (licenses, duplicates, banned crates),
-`npm audit` in CI, an SBOM, a coverage report, a lint for `not null` without a default, a quarantine process for flaky
+no approval gate, and nothing here has been rehearsed. Also not done: duplicate-crate enforcement (`cargo deny` only warns
+about duplicates), `npm audit` in CI, an SBOM, a coverage report, a lint for `not null` without a default, a quarantine process for flaky
 tests (today a flaky test is fixed or deleted, never re-run until green), and a check that secrets do not appear in CI logs
 beyond GitHub's own masking.
