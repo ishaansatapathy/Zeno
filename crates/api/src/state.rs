@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use sqlx::PgPool;
 use tokio::sync::Notify;
+use zeno_core::delivery::SegmentSigner;
 use zeno_core::payments::PaymentProvider;
 use zeno_core::ratelimit::RateLimiter;
 use zeno_core::storage::S3Store;
@@ -69,6 +70,9 @@ pub struct AppState {
     pub tokens: Arc<TokenKeys>,
     pub background: Background,
     pub store: S3Store,
+    /// Turns a segment's object key into the address a player fetches it from: the CDN when one is configured, the
+    /// private bucket (presigned) otherwise.
+    pub segments: Arc<dyn SegmentSigner>,
     pub limiter: RateLimiter,
     /// Where views are counted before a flush writes them to Postgres.
     pub views: ViewCounter,
@@ -85,6 +89,10 @@ impl AppState {
         store: S3Store,
     ) -> Self {
         let tokens = config.jwt_access_keys.clone();
+        let segments: Arc<dyn SegmentSigner> = match &config.cdn {
+            Some(cdn) => Arc::new(cdn.clone()),
+            None => Arc::new(store.clone()),
+        };
         // The provider comes from configuration, which already refused "fake" in production.
         let payments = config
             .payments
@@ -99,6 +107,7 @@ impl AppState {
             tokens,
             background: Background::default(),
             store,
+            segments,
             limiter: RateLimiter::memory(),
             views: ViewCounter::memory(),
             payments,

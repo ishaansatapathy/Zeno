@@ -7,6 +7,7 @@ use crate::invoices::InvoicesConfig;
 use crate::ledger::LedgerConfig;
 use crate::payments::PaymentsConfig;
 use zeno_core::config::{keyring_from_env, parse_or, required, var, Config, ConfigError};
+use zeno_core::delivery::CdnSigner;
 use zeno_core::playback::PlaybackSigner;
 use zeno_core::storage::StorageConfig;
 
@@ -42,6 +43,9 @@ pub struct ApiConfig {
     /// Where course and avatar images are served from, without a trailing slash: a CDN in front
     /// of the bucket. Unset, images are served through short-lived presigned links instead.
     pub image_base_url: Option<String>,
+    /// Serves video segments from a CDN with expiring tokens instead of presigned bucket links
+    /// (`CDN_BASE_URL` and `CDN_TOKEN_SECRET`, both or neither). The key server never goes through it.
+    pub cdn: Option<CdnSigner>,
     /// Which payment provider runs; production refuses the fake one.
     pub payments: PaymentsConfig,
     /// Minutes a checkout stays payable before its order expires.
@@ -98,6 +102,7 @@ impl ApiConfig {
             Ok(raw) if !raw.trim().is_empty() => Some(parse_public_url("IMAGE_BASE_URL", &raw)?),
             _ => None,
         };
+        let cdn = cdn_from_env(core.env.is_production())?;
         let payments = PaymentsConfig::from_env(core.env.is_production())?;
         let order_ttl_minutes = parse_or("ORDER_TTL_MINUTES", 30u32)?;
         if !(5..=1440).contains(&order_ttl_minutes) {
@@ -188,6 +193,7 @@ impl ApiConfig {
             max_concurrent_streams,
             register_limit_per_hour,
             image_base_url,
+            cdn,
             payments,
             order_ttl_minutes,
             reconcile_interval_secs,
@@ -257,6 +263,48 @@ pub fn parse_client_origin(raw: &str) -> Result<String, ConfigError> {
     Ok(origin.ascii_serialization())
 }
 
+/// `CDN_BASE_URL` with `CDN_TOKEN_SECRET` (or `CDN_TOKEN_SECRET_FILE`), and `CDN_TOKEN_SLACK_SECS` (default 30, how far
+/// past its expiry the CDN still honours a token). One without the other is an error: half a CDN setup would quietly
+/// fall back to presigned links and look like it worked.
+fn cdn_from_env(production: bool) -> Result<Option<CdnSigner>, ConfigError> {
+    cdn_from_settings(
+        var("CDN_BASE_URL"),
+        zeno_core::config::checked_var("CDN_TOKEN_SECRET")?,
+        parse_or("CDN_TOKEN_SLACK_SECS", 30u64)?,
+        production,
+    )
+}
+
+fn cdn_from_settings(
+    base: Option<String>,
+    secret: Option<String>,
+    slack_secs: u64,
+    production: bool,
+) -> Result<Option<CdnSigner>, ConfigError> {
+    let base = base.filter(|value| !value.trim().is_empty());
+    let (base, secret) = match (base, secret) {
+        (None, None) => return Ok(None),
+        (Some(base), Some(secret)) => (base, secret),
+        (None, Some(_)) => return Err(ConfigError::Missing("CDN_BASE_URL")),
+        (Some(_), None) => return Err(ConfigError::Missing("CDN_TOKEN_SECRET")),
+    };
+    let invalid = |name: &'static str, reason: String| ConfigError::Invalid { name, reason };
+    let base = url::Url::parse(base.trim()).map_err(|e| invalid("CDN_BASE_URL", e.to_string()))?;
+    if production && base.scheme() != "https" {
+        return Err(invalid(
+            "CDN_BASE_URL",
+            "must use https in production".into(),
+        ));
+    }
+    CdnSigner::new(
+        base,
+        secret.trim().as_bytes(),
+        std::time::Duration::from_secs(slack_secs),
+    )
+    .map(Some)
+    .map_err(|reason| invalid("CDN_TOKEN_SECRET", reason))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,5 +348,45 @@ mod tests {
         assert!(parse_client_origin("ftp://zeno.in").is_err());
         assert!(parse_client_origin("not a url").is_err());
         assert!(parse_client_origin("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn a_cdn_needs_both_settings_and_a_strong_secret_and_https_in_production() {
+        let secret = "0123456789abcdef0123456789abcdef".to_owned();
+        let base = "https://cdn.example.com/media".to_owned();
+        assert!(cdn_from_settings(None, None, 30, true).unwrap().is_none());
+        assert!(cdn_from_settings(Some("  ".into()), None, 30, true)
+            .unwrap()
+            .is_none());
+        assert!(matches!(
+            cdn_from_settings(Some(base.clone()), None, 30, false),
+            Err(ConfigError::Missing("CDN_TOKEN_SECRET"))
+        ));
+        assert!(matches!(
+            cdn_from_settings(None, Some(secret.clone()), 30, false),
+            Err(ConfigError::Missing("CDN_BASE_URL"))
+        ));
+        assert!(cdn_from_settings(Some(base.clone()), Some("short".into()), 30, false).is_err());
+        assert!(cdn_from_settings(
+            Some("http://cdn.example.com".into()),
+            Some(secret.clone()),
+            30,
+            true
+        )
+        .is_err());
+        assert!(cdn_from_settings(
+            Some("http://localhost:9999".into()),
+            Some(secret.clone()),
+            30,
+            false
+        )
+        .unwrap()
+        .is_some());
+        assert!(
+            cdn_from_settings(Some("not a url".into()), Some(secret.clone()), 30, false).is_err()
+        );
+        assert!(cdn_from_settings(Some(base), Some(secret), 30, true)
+            .unwrap()
+            .is_some());
     }
 }

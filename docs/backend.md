@@ -798,6 +798,29 @@ signs up many accounts from one address, raises it). An account may have `MAX_CO
 
 Playback and key responses are private, `no-store`, and carry `Referrer-Policy: no-referrer`; request tracing records paths but never query strings, so playback tokens are not written to application logs. For zero-downtime secret rotation, configure the versioned `PLAYBACK_TOKEN_SECRETS` and `CONTENT_KEY_SECRETS` keyrings documented in `.env.example`: new material uses the active version while retained versions continue to verify/open existing sessions and videos.
 
+### Segment delivery
+
+The playlist rewriter asks a `SegmentSigner` (`zeno_core::delivery`) for each segment's address. Without a CDN that is a
+presigned link to the private bucket, as before. With `CDN_BASE_URL` and `CDN_TOKEN_SECRET` set (both or neither; a
+non-https address is refused in production) it is an address on the CDN host:
+
+```
+{CDN_BASE_URL}/{object key}?exp={unix seconds}&sig={base64url(HMAC-SHA256(secret, "{path}
+{exp}"))}
+```
+
+The signature covers the path and the expiry, so a token works for one segment only and cannot be extended by hand. The
+viewer's own playback token never goes to the CDN, and keys never go through it (they still come from the key server).
+`CdnSigner::verify` is the reference check for an edge: signature first (constant time), then expiry with
+`CDN_TOKEN_SLACK_SECS` of slack for clock skew, so a forged expiry cannot be told apart from a forged signature.
+
+Rules for whatever sits at the edge: cache on the **path only**, never the query (or every viewer misses); cache
+segments for a long time (they never change), and never the playlists (they are rewritten per viewer by the API, with
+`no-store`); do not log query strings (the token is a bearer secret for a few minutes); keep the bucket private so
+that only the CDN can read it. **Not built:** no real CDN is wired up (the choice, D2, is open and each CDN has its own
+token format, so `verify` is a reference, not an adapter), no purge on video deletion, no hotlink or IP binding, and no
+cache-hit measurement. Day 45's staging, DNS and negative tests against a real CDN remain.
+
 ### Secret rotation
 
 `key-rotation` is a worker package binary. Its `status` command counts wrapped keys by version,

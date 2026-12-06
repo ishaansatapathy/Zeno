@@ -9,6 +9,7 @@ use common::*;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
+use zeno_core::delivery::CdnSigner;
 use zeno_core::playback::{PlaybackClaims, PlaybackSigner};
 
 macro_rules! db_test {
@@ -192,6 +193,52 @@ db_test! {
             let got = reqwest::get(*url).await.unwrap();
             assert_eq!(got.status(), 200);
             assert_eq!(got.bytes().await.unwrap().to_vec(), segment_bytes("144p", n));
+        }
+    }
+}
+
+db_test! {
+    async fn with_a_cdn_segments_come_from_the_cdn_with_a_token_and_keys_never_do(pool: PgPool) {
+        let secret = b"0123456789abcdef0123456789abcdef";
+        let signer = || {
+            CdnSigner::new(
+                url::Url::parse("https://cdn.test/media").unwrap(),
+                secret,
+                std::time::Duration::from_secs(30),
+            )
+            .unwrap()
+        };
+        let app = app_with_tweaked_config(pool.clone(), |config| config.cdn = Some(signer()));
+        let jar = signup_creator(&app, "asha@x.in").await;
+        let video = ready_video(&app, &jar, &pool).await;
+        let (session, url) = started(&app, &jar, video).await;
+        let token = token_of(&url);
+
+        let media = fetch(&app, &format!("/v1/play/{session}/144p.m3u8?t={token}")).await;
+        assert_eq!(media.status, StatusCode::OK, "{:?}", media.body);
+        let body = text(&media);
+        // The key still comes from the key server, whose address carries the viewer's token, not the CDN's.
+        assert!(body.contains(&format!("URI=\"https://keys.test/v1/keys/{video}?t={token}\"")), "{body}");
+        let segments: Vec<&str> = body.lines().filter(|l| !l.starts_with('#')).collect();
+        assert_eq!(segments.len(), 2);
+        for (n, segment) in segments.iter().enumerate() {
+            let parsed = url::Url::parse(segment).unwrap();
+            assert_eq!(parsed.host_str(), Some("cdn.test"), "{segment}");
+            assert_eq!(parsed.path(), format!("/media/videos/{video}/144p/seg_0000{n}.ts"));
+            assert!(!segment.contains(&token), "the viewer's playback token must not reach the CDN: {segment}");
+            let query = |name: &str| parsed.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned());
+            let (exp, sig) = (query("exp"), query("sig"));
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+            assert_eq!(signer().verify(parsed.path(), exp.as_deref(), sig.as_deref(), now), Ok(()));
+            // The token is for this segment only.
+            let other = parsed.path().replace(&format!("seg_0000{n}"), "seg_00009");
+            assert_eq!(
+                signer().verify(&other, exp.as_deref(), sig.as_deref(), now),
+                Err(zeno_core::delivery::TokenDenied::BadSignature)
+            );
+            // It does not outlive the playlist's own lifetime by more than the session allows (one day at most).
+            let exp: u64 = exp.unwrap().parse().unwrap();
+            assert!(exp > now && exp <= now + 24 * 60 * 60 + 60, "{exp} vs {now}");
         }
     }
 }

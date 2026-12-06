@@ -175,6 +175,7 @@ pub fn make_state_with(
         max_concurrent_streams: MAX_STREAMS,
         register_limit_per_hour: 10,
         image_base_url: None,
+        cdn: None,
         payments: zeno_api::payments::PaymentsConfig::Fake,
         order_ttl_minutes: 30,
         reconcile_interval_secs: 300,

@@ -150,6 +150,13 @@ impl fmt::Debug for S3Store {
     }
 }
 
+/// Without a CDN, a segment is fetched straight from the private bucket with a presigned URL.
+impl crate::delivery::SegmentSigner for S3Store {
+    fn sign(&self, key: &str, ttl: Duration) -> Url {
+        self.presign_get(key, ttl)
+    }
+}
+
 impl S3Store {
     pub fn new(config: &StorageConfig) -> Result<Self, StorageError> {
         // reqwest is built without a bundled TLS provider so the C toolchain isn't needed;

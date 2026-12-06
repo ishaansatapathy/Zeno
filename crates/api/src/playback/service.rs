@@ -435,8 +435,8 @@ pub async fn media(
     };
     playlist::rewrite_media(&text, key_url, |segment| {
         state
-            .store
-            .presign_get(&format!("{prefix}/{segment}"), remaining)
+            .segments
+            .sign(&format!("{prefix}/{segment}"), remaining)
             .to_string()
     })
     .map_err(|err| rewrite_failed(err, auth.video_id))
