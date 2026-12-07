@@ -322,6 +322,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: deploy/scripts/smoke.sh
+      # A backup taken under writes, restored and checked, and each way that should fail.
+      - run: docker build -f deploy/docker/backup.Dockerfile -t zeno/backup:dev .
+      - run: deploy/backup/test-drill.sh
       # Fixable HIGH and CRITICAL findings fail the build. Unfixed ones (no patched version exists) are listed in
       # the log but do not, because nothing here can act on them.
       - uses: aquasecurity/trivy-action@v0.36.0
@@ -345,6 +348,12 @@ jobs:
       - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: zeno/web:dev
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: zeno/backup:dev
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
