@@ -11,7 +11,7 @@
 #  - Every container runs as an unprivileged user with a read-only root filesystem, no capabilities it does not
 #    need, and no way to gain privileges.      -> deploy/scripts/check-compose.sh, deploy/scripts/smoke.sh
 #  - Secrets are files under /run/secrets, never environment variables.
-#  - The database is reached over TLS, as three different roles (see deploy/postgres/init-roles.sh).
+#  - The database is reached over TLS, as separate roles (see deploy/postgres/init-roles.sh).
 #  - SIGTERM stops each service cleanly inside its stop_grace_period (measured by deploy/scripts/smoke.sh).
 #
 # NOTE: the API still refuses to start with APP_ENV=production. It needs a real mail transport and mandatory
@@ -57,12 +57,15 @@ volumes:
   worker_work:
   caddy_data:
   caddy_config:
+  backups:
 
 secrets:
   pg_admin_password:    { file: ./secrets/pg_admin_password }
   pg_migrator_password: { file: ./secrets/pg_migrator_password }
   pg_app_password:      { file: ./secrets/pg_app_password }
   pg_readonly_password: { file: ./secrets/pg_readonly_password }
+  pg_backup_password:   { file: ./secrets/pg_backup_password }
+  database_url_backup:  { file: ./secrets/database_url_backup }
   pg_ca_cert:           { file: ./secrets/pg_ca_cert }
   pg_server_cert:       { file: ./secrets/pg_server_cert }
   pg_server_key:        { file: ./secrets/pg_server_key }
@@ -270,6 +273,58 @@ services:
       resources:
         limits: { cpus: "4", memory: 3G }
 
+  # One encrypted backup, then exits. Not started by `up`; run it from the host's scheduler:
+  #   docker compose --env-file deploy/prod.env -f deploy/compose.prod.yml run --rm backup
+  # See docs/runbooks/backups.md. Copy what it writes somewhere that is not this host.
+  backup:
+    profiles: [backup]
+    restart: "no"
+    build: { context: .., dockerfile: deploy/docker/backup.Dockerfile }
+    image: ${ZENO_IMAGE_PREFIX:-zeno}/backup:${ZENO_VERSION:-dev}
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url_backup
+      # A public key (age1…). The private key that opens the backups must not be on this host.
+      BACKUP_RECIPIENT: ${BACKUP_RECIPIENT:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-35}
+    secrets: [database_url_backup, pg_ca_cert]
+    volumes:
+      - backups:/backups
+    tmpfs: [/tmp]
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # After a loss, into a new empty database. The private key goes in on standard input:
+  #   docker compose --env-file deploy/prod.env -f deploy/compose.prod.yml run --rm -T restore <zeno-….dump.age> < key
+  restore:
+    profiles: [restore]
+    restart: "no"
+    image: ${ZENO_IMAGE_PREFIX:-zeno}/backup:${ZENO_VERSION:-dev}
+    entrypoint: [zeno-restore]
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url_migrator
+    secrets: [database_url_migrator, pg_ca_cert]
+    volumes:
+      - backups:/backups:ro
+    tmpfs: [/tmp]
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512M }
+
   # ---- state -------------------------------------------------------------------------------------------------
   postgres:
     image: postgres:16-alpine
@@ -307,6 +362,7 @@ services:
       - pg_migrator_password
       - pg_app_password
       - pg_readonly_password
+      - pg_backup_password
       - pg_server_cert
       - pg_server_key
     volumes:

@@ -1,0 +1,3 @@
+*
+!deploy/backup/backup.sh
+!deploy/backup/restore.sh

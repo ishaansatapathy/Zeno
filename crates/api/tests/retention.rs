@@ -3,7 +3,7 @@
 
 use sqlx::PgPool;
 use zeno_api::auth::repo::purge_expired;
-use zeno_api::privacy::retention::{AUTH_EVENT_DAYS, EXPORT_DAYS, OUTBOX_DAYS};
+use zeno_api::privacy::retention::{AUTH_EVENT_DAYS, BACKUP_DAYS, EXPORT_DAYS, OUTBOX_DAYS};
 
 async fn count(pool: &PgPool, sql: &str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
@@ -104,4 +104,20 @@ async fn a_personal_data_export_is_made_to_expire_when_the_schedule_says(pool: P
         (days - f64::from(EXPORT_DAYS)).abs() < 0.001,
         "an export lives {days} days, the schedule says {EXPORT_DAYS}"
     );
+}
+
+/// A deleted account can still exist in a backup, so how long backups are kept is a privacy promise. The backup script
+/// refuses to keep them longer than the schedule says; this keeps the two numbers from drifting apart.
+#[test]
+fn the_backup_job_keeps_backups_no_longer_than_the_schedule_says() {
+    let script = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../deploy/backup/backup.sh"
+    ))
+    .expect("the backup script");
+    let line = script
+        .lines()
+        .find_map(|line| line.strip_prefix("MAX_KEEP_DAYS="))
+        .expect("the script states its maximum");
+    assert_eq!(line.trim().parse::<i32>().unwrap(), BACKUP_DAYS);
 }

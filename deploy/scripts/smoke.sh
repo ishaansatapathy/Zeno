@@ -26,7 +26,7 @@ check() { # check <description> <command...>
   local what="$1"; shift
   if "$@" >/dev/null 2>&1; then pass "$what"; else fail "$what"; fi
 }
-cleanup() { [ "$KEEP" = 1 ] || "${C[@]}" down -v --remove-orphans >/dev/null 2>&1; }
+cleanup() { [ "$KEEP" = 1 ] || "${C[@]}" --profile backup --profile restore down -v --remove-orphans >/dev/null 2>&1; }
 trap cleanup EXIT
 
 echo "== secrets and compose file"
@@ -34,7 +34,7 @@ echo "== secrets and compose file"
 check "compose file keeps its promises" ./scripts/check-compose.sh compose.smoke.yml
 
 echo "== build and start"
-"${C[@]}" down -v --remove-orphans >/dev/null 2>&1
+"${C[@]}" --profile backup --profile restore down -v --remove-orphans >/dev/null 2>&1
 if ! "${C[@]}" up -d --build --wait --wait-timeout 300; then
   fail "the stack did not come up"; "${C[@]}" ps; "${C[@]}" logs --tail 40; exit 1
 fi
@@ -96,6 +96,37 @@ out=$(psql_url zeno_readonly pg_readonly_password require "select count(*) from 
 out=$(psql_url zeno_admin pg_admin_password require "select count(*) filter (where ssl), count(*) from pg_stat_ssl s join pg_stat_activity a using (pid) where a.usename = 'zeno_app'")
 echo "        application connections using TLS / total: $out"
 [[ "$out" =~ ^[0-9]+\|[0-9]+$ && "${out%|*}" = "${out#*|}" && "$out" != "0|0" ]] && pass "every application connection uses TLS" || fail "application connections without TLS: $out"
+
+echo "== a backup, from inside the stack"
+# A throw-away key pair: only the public half goes to the backup job.
+identity=$("${C[@]}" run --rm --build --no-deps -T --entrypoint age-keygen backup 2>/dev/null | tr -d '\r')
+recipient=$(echo "$identity" | sed -n 's/^# public key: //p')
+[ -n "$recipient" ] || fail "could not make a key pair (is the backup image building?)"
+psql_url zeno_app pg_app_password require "insert into users(name,email,password_hash,role) values('One','one@example.test','x','student'),('Two','two@example.test','x','creator')" >/dev/null
+out_backup=$(BACKUP_RECIPIENT="$recipient" "${C[@]}" run --rm -T backup 2>&1); echo "$out_backup" | grep -q '^wrote zeno-' && pass "the backup job writes an encrypted dump as its own role, over verified TLS" || fail "backup job: $out_backup"
+out=$(psql_url zeno_backup pg_backup_password require "select count(*) from video_keys"); [[ "$out" =~ ^[0-9]+$ ]] && pass "the backup role can read" || fail "backup role cannot read: $out"
+out=$(psql_url zeno_backup pg_backup_password require "delete from users"); echo "$out" | grep -qi 'permission denied' && pass "the backup role cannot write" || fail "backup role can write: $out"
+
+echo "== losing the database and restoring it"
+backup_name=$(echo "$out_backup" | sed -n 's/^wrote \(zeno-[^ ]*\) .*/\1/p')
+psql_url zeno_app pg_app_password require "insert into users(name,email,password_hash,role) values('After','after@example.test','x','student')" >/dev/null
+users_before=$(psql_url zeno_app pg_app_password require "select count(*) from users where email <> 'after@example.test'")
+out=$(echo "$identity" | "${C[@]}" run --rm -T restore "$backup_name" 2>&1); echo "$out" | grep -q 'already has' && pass "a restore into a database with data is refused" || fail "restore over data: $out"
+"${C[@]}" rm -sf web api keyserver worker caddy migrate postgres >/dev/null 2>&1
+docker volume rm zeno-smoke_postgres_data >/dev/null && pass "the database volume is gone" || fail "could not remove the database volume"
+# A new host starts with no backups either: take a copy out, lose that volume too, put the copy back
+# (the two commands in docs/runbooks/backups.md).
+copy=$(mktemp)
+"${C[@]}" run --rm -T --no-deps --entrypoint tar backup -C /backups -cf - . >"$copy" 2>/dev/null
+docker volume rm zeno-smoke_backups >/dev/null || fail "could not remove the backups volume"
+"${C[@]}" run --rm -T --no-deps --entrypoint tar backup -C /backups -xf - <"$copy" >/dev/null 2>&1 && pass "a copy of the backups goes out and back into a new volume" || fail "the copy did not go back"
+rm -f "$copy"
+"${C[@]}" up -d --wait --wait-timeout 120 postgres >/dev/null 2>&1 || fail "a new database did not come up"
+out=$(echo "$identity" | "${C[@]}" run --rm -T restore "$backup_name" 2>&1); echo "$out" | grep -q '^restored ' && pass "the backup restores into the new database" || fail "restore: $out"
+"${C[@]}" up -d --wait --wait-timeout 300 >/dev/null 2>&1 && pass "the whole stack comes up on the restored database" || { fail "the stack did not come up after the restore"; "${C[@]}" logs --tail 30 migrate api; }
+out=$(psql_url zeno_app pg_app_password require "select count(*) from users"); [ "$out" = "$users_before" ] && [ "$out" -ge 2 ] && pass "the application role reads what was backed up ($out users; the later one is gone)" || fail "after restore: $out users, expected $users_before"
+out=$(psql_url zeno_app pg_app_password require "insert into users(name,email,password_hash,role) values('Again','again@example.test','x','student') returning 1"); echo "$out" | grep -q '^1' && pass "and can write" || fail "app role cannot write after restore: $out"
+out=$(psql_url zeno_app pg_app_password require "select maintain_playback_event_partitions(current_date)"); echo "$out" | grep -qi error && fail "partition upkeep after restore: $out" || pass "partition upkeep works on the restored schema"
 
 echo "== stopping on SIGTERM"
 for svc in web keyserver api worker caddy redis postgres; do

@@ -26,10 +26,12 @@ put pg_admin_password    "$(rand_hex 24)"
 put pg_migrator_password "$(rand_hex 24)"
 put pg_app_password      "$(rand_hex 24)"
 put pg_readonly_password "$(rand_hex 24)"
+put pg_backup_password   "$(rand_hex 24)"
 put redis_password       "$(rand_hex 24)"
 
 put database_url_migrator "postgres://zeno_migrator:$(cat pg_migrator_password)@postgres:5432/zeno?sslmode=verify-full&sslrootcert=/run/secrets/pg_ca_cert"
 put database_url_app      "postgres://zeno_app:$(cat pg_app_password)@postgres:5432/zeno?sslmode=verify-full&sslrootcert=/run/secrets/pg_ca_cert"
+put database_url_backup   "postgres://zeno_backup:$(cat pg_backup_password)@postgres:5432/zeno?sslmode=verify-full&sslrootcert=/run/secrets/pg_ca_cert"
 put redis_url             "redis://:$(cat redis_password)@redis:6379"
 
 # Signs login tokens: at least 32 bytes.
