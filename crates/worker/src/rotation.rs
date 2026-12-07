@@ -221,3 +221,56 @@ pub async fn retire(
     tx.commit().await?;
     Ok(())
 }
+
+/// What `verify` found.
+#[derive(Debug, Default)]
+pub struct Verification {
+    /// Every wrapped key in the database was tried.
+    pub checked: u64,
+    /// How many keys each wrapping version holds.
+    pub by_version: std::collections::BTreeMap<u8, u64>,
+    /// How many could not be opened with the keyring given.
+    pub unopenable: u64,
+    /// The first few of those, to look at.
+    pub examples: Vec<Uuid>,
+}
+
+const VERIFY_BATCH: i64 = 500;
+const EXAMPLES: usize = 10;
+
+/// Opens every video's wrapped content key with `vault` and reports which cannot be opened. This is how an escrowed
+/// copy of the secret is proved to still work: a keyring that opens nothing, or only some of the videos, is found now
+/// and not on the day the original is lost. Reads only; no key material is kept or printed.
+pub async fn verify(
+    db: &mut PgConnection,
+    vault: &KeyVault,
+) -> Result<Verification, RotationError> {
+    let mut report = Verification::default();
+    let mut after: Option<Uuid> = None;
+    loop {
+        let rows: Vec<(Uuid, Vec<u8>)> = sqlx::query_as(
+            "select video_id,wrapped_key from video_keys
+             where $1::uuid is null or video_id > $1 order by video_id limit $2",
+        )
+        .bind(after)
+        .bind(VERIFY_BATCH)
+        .fetch_all(&mut *db)
+        .await?;
+        let Some((last, _)) = rows.last() else {
+            return Ok(report);
+        };
+        after = Some(*last);
+        for (video, wrapped) in &rows {
+            report.checked += 1;
+            if let Some(version) = wrapped.first() {
+                *report.by_version.entry(*version).or_default() += 1;
+            }
+            if vault.open(*video, wrapped).is_err() {
+                report.unopenable += 1;
+                if report.examples.len() < EXAMPLES {
+                    report.examples.push(*video);
+                }
+            }
+        }
+    }
+}

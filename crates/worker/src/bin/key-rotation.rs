@@ -3,10 +3,12 @@ use sqlx::{Connection, PgConnection};
 use zeno_core::{config::required, keyvault::KeyVault};
 use zeno_worker::rotation;
 
-const USAGE: &str = "Usage: key-rotation status | rewrap [batch-size] | retire <version>";
+const USAGE: &str = "Usage: key-rotation status | verify | rewrap [batch-size] | retire <version>";
 
 enum Command {
     Status,
+    /// Opens every stored key with the configured keyring; exits non-zero if any cannot be.
+    Verify,
     Rewrap(u32),
     Retire(u8),
 }
@@ -15,6 +17,7 @@ fn command() -> anyhow::Result<Command> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [action] if action == "status" => Ok(Command::Status),
+        [action] if action == "verify" => Ok(Command::Verify),
         [action] if action == "rewrap" => Ok(Command::Rewrap(250)),
         [action, size] if action == "rewrap" => Ok(Command::Rewrap(
             size.parse().context("batch size must be an integer")?,
@@ -44,6 +47,28 @@ async fn main() -> anyhow::Result<()> {
                     "Version {}: {} wrapped keys, retired={}",
                     row.version, row.remaining, row.retired
                 );
+            }
+        }
+        Command::Verify => {
+            let report = rotation::verify(&mut db, &vault).await?;
+            println!("Checked {} wrapped keys", report.checked);
+            for (version, count) in &report.by_version {
+                println!("  version {version}: {count}");
+            }
+            if report.unopenable > 0 {
+                for video in &report.examples {
+                    println!("  cannot open the key of video {video}");
+                }
+                bail!(
+                    "{} of {} keys cannot be opened with this keyring",
+                    report.unopenable,
+                    report.checked
+                );
+            }
+            if report.checked == 0 {
+                println!("There are no wrapped keys, so this proves nothing about the keyring");
+            } else {
+                println!("Every key opens with this keyring");
             }
         }
         Command::Rewrap(batch) => {

@@ -44,6 +44,31 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    // Runs the nightly ledger checks once and exits non-zero if the book disagrees with the rest: what a restore drill
+    // runs against a restored copy. Needs only the database address.
+    if std::env::args().nth(1).as_deref() == Some("--check-integrity") {
+        let url = zeno_core::config::required("DATABASE_URL")?;
+        let db = zeno_core::db::connect(&url, 2)
+            .await
+            .context("could not connect to Postgres")?;
+        let found = zeno_api::ledger::integrity::check(&db)
+            .await
+            .context("running the integrity checks")?;
+        for problem in &found {
+            tracing::error!(
+                kind = problem.kind,
+                subject = %problem.subject,
+                detail = %problem.detail,
+                "integrity problem"
+            );
+        }
+        if !found.is_empty() {
+            bail!("{} integrity problems", found.len());
+        }
+        tracing::info!("ledger integrity: clean");
+        return Ok(());
+    }
+
     let config = ApiConfig::from_env().context("invalid configuration")?;
     if std::env::args().nth(1).as_deref() == Some("--rebuild-analytics") {
         let db = zeno_core::db::connect(&config.core.database_url, 2).await?;
