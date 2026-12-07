@@ -64,8 +64,8 @@ Secrets are files under `/run/secrets`, never environment variables. Every servi
 that names the setting and not the path, and a trailing newline is not part of the secret. `deploy/scripts/check-compose.sh`
 fails if a variable that looks like a secret is set directly.
 
-`deploy/scripts/init-secrets.sh` makes (never overwriting): the three role passwords and the admin password, the Redis
-password, the two database URLs, the JWT, playback-token and content-key secrets, and a private CA with a certificate for
+`deploy/scripts/init-secrets.sh` makes (never overwriting): the four role passwords and the admin password, the Redis
+password, the three database URLs, the JWT, playback-token and content-key secrets, and a private CA with a certificate for
 Postgres (valid 365 days, **renew it before it ends**; the CA is valid ten years). Back up `content_key_secret`
 somewhere that is not this host: losing it makes every stored video key unreadable.
 
@@ -78,10 +78,12 @@ protects the (world-readable, because containers run as other users) files insid
 - **TLS only.** `pg_hba.conf` allows `hostssl` from the compose subnet with SCRAM, refuses everything else (including any
   non-TLS connection). Services connect with `sslmode=verify-full` against the private CA. Requires sqlx's `tls-rustls`
   feature, now enabled.
-- **Three roles** (`deploy/postgres/init-roles.sh`, created on first start only):
+- **Four roles** (`deploy/postgres/init-roles.sh`, created on first start only):
   `zeno_migrator` owns the schema and runs `api --migrate`; `zeno_app` is what the services use and can read and write
   rows but change no schema; `zeno_readonly` exists for analytics and sees nothing until someone grants it specific
-  tables (the schema holds password hashes and wrapped keys, so there is no blanket grant).
+  tables (the schema holds password hashes and wrapped keys, so there is no blanket grant); `zeno_backup` reads
+  everything and writes nothing, for the backup job (`backups.md`). A database created before this role existed needs it
+  made by hand, with the two statements in the script.
 - Migration `0045` makes the two partition-upkeep functions run as their owner, because the API calls them at start and
   they create and drop tables. That is the only runtime schema change the application makes, and it is limited to those
   two functions.
@@ -121,5 +123,5 @@ Checks: `deploy/scripts/check-compose.sh` (static, fast), `deploy/scripts/smoke.
 - **The first real deployment.** Nothing here has run on a public host, with a real certificate, a real object store or
   real DNS. Staging (Day 45) is where those meet.
 - **Prometheus/Grafana in the stack.** The rules and dashboard exist (`deploy/observability/`); nothing runs them.
-- **Backups**, the restore drill (Day 46), image signing, SBOMs, and automatic base-image updates (Day 44).
+- **Image signing**, SBOMs, and automatic base-image updates (Day 44). Backups and their limits are in `backups.md`.
 - The `live` service is not deployed (stub).

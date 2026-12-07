@@ -1002,7 +1002,8 @@ service is run, not by this code; the operator must set them to match.
 | Backups | 35 days | the backup | deployment |
 
 A deleted account can still appear in a backup until that backup expires (35 days). A restore from backup must replay
-completed erasures before the service takes traffic; the breach and restore runbooks say so.
+completed erasures before the service takes traffic (`docs/runbooks/backups.md`). The backup job enforces the 35 days for
+the copies it writes; copies kept elsewhere must expire the same way.
 
 ### Account deletion
 

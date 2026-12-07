@@ -14,7 +14,7 @@ On every push to `main` and every pull request (`.github/workflows/ci.yml`):
 | `e2e` | the browser suite against a real API, worker and key server |
 | `extension` | the extension's unit and browser tests |
 | `audit` | `cargo audit` (two ignores, each with its reason in `.cargo/audit.toml`), and `cargo deny check licenses bans sources` (`deny.toml`: an allow-list of licences, no OpenSSL or native-tls, crates.io only) |
-| `containers` | builds every image, starts the production stack with the trial overrides, runs `deploy/scripts/smoke.sh`, then scans each image (Trivy, fixable HIGH and CRITICAL; one dated ignore in `.trivyignore`) |
+| `containers` | builds every image, starts the production stack with the trial overrides, runs `deploy/scripts/smoke.sh` (which includes losing the database and restoring it) and `deploy/backup/test-drill.sh`, then scans each image (Trivy, fixable HIGH and CRITICAL; one dated ignore in `.trivyignore`) |
 
 **Migration lint** (`rust` job): from migration 0010 on, a migration may not contain `drop table`, `drop column`, `rename
 table` or `rename column`. Two migrations that prune event partitions are exempt by file name (0035, 0036). It does not yet
@@ -49,7 +49,7 @@ A release can be undone by starting the previous images only if the previous bin
 1. Set `ZENO_VERSION` to the previous tag and run `docker compose up -d`. `migrate` finds nothing to apply; the old
    binaries run on the new schema because of rules 1 to 3.
 2. If the bad release also applied a migration the old code cannot live with (a rule was broken), do not edit the schema by
-   hand. Restore from backup (`Day 46`) or write a forward migration that undoes it, and treat the broken rule as the bug.
+   hand. Restore from backup (`backups.md`) or write a forward migration that undoes it, and treat the broken rule as the bug.
 3. Secrets and the database are not part of an image rollback. A rotated secret stays rotated (`rotation.md`).
 
 ## A hotfix
