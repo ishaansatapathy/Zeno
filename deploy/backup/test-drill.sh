@@ -98,6 +98,11 @@ sed "s/^count_users=.*/count_users=$((in_backup + 1))/" "$backup.manifest" >"$wo
 if drill "$SECRET" "$work/short.dump.age" "$work/keys/identity"; then fail "missing rows were not noticed"
 else grep -q 'FAIL  row counts match the manifest' "$work/drill.log" && pass "missing rows fail the drill" || { fail "failed for another reason"; cat "$work/drill.log"; }; fi
 
+cp "$backup" "$work/incomplete.dump.age"
+sed '/^count_orders=/d' "$backup.manifest" >"$work/incomplete.dump.age.manifest"
+if drill "$SECRET" "$work/incomplete.dump.age" "$work/keys/identity"; then fail "an incomplete manifest passed"
+else grep -q 'FAIL  the manifest has all required row counts' "$work/drill.log" && pass "a missing count fails manifest validation" || { fail "failed for another reason"; cat "$work/drill.log"; }; fi
+
 cp "$backup" "$work/damaged.dump.age"; cp "$backup.manifest" "$work/damaged.dump.age.manifest"
 printf 'x' | dd of="$work/damaged.dump.age" bs=1 seek=500 conv=notrunc 2>/dev/null
 if drill "$SECRET" "$work/damaged.dump.age" "$work/keys/identity"; then fail "a damaged file passed"

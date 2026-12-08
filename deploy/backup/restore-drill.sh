@@ -8,7 +8,7 @@
 # point. A rotated deployment gives CONTENT_KEY_SECRETS and CONTENT_KEY_ACTIVE instead.
 #
 # Checks, in order, and times each:
-#   1. the file matches the checksum written when it was made
+#   1. the file matches its checksum and the manifest includes the required row counts
 #   2. it decrypts with the identity and restores without an error
 #   3. the current code's migrations apply on top (a backup from newer code than this checkout fails here)
 #   4. row counts equal what the backup's manifest recorded from the same snapshot
@@ -30,8 +30,23 @@ pg_image=postgres:16-alpine
 id="zeno-drill-$$"
 host_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$(realpath "$1")"; else realpath "$1"; fi; }
 value() { sed -n "s/^$1=//p" "$manifest"; }
+counted_tables=(users videos video_keys courses enrollments orders payments ledger_entries)
+read_count() {
+  awk -v key="count_$1=" '
+    index($0, key) == 1 { matches++; count = substr($0, length(key) + 1) }
+    END { if (matches != 1 || count !~ /^[0-9]+$/) exit 1; print count }
+  ' "$manifest"
+}
+validate_counts() {
+  local table
+  for table in "${counted_tables[@]}"; do
+    if ! read_count "$table" >/dev/null; then
+      echo "        $table: expected exactly one non-negative row count" >&2
+      return 1
+    fi
+  done
+}
 cleanup() { docker rm -f "$id" >/dev/null 2>&1; docker network rm "$id" >/dev/null 2>&1; }
-trap cleanup EXIT
 
 failed=0
 begun=$(date +%s%N)
@@ -67,12 +82,16 @@ restore() {
 migrate() { docker run --rm --network "$id" -e DATABASE_URL="$url" "$prefix/api:$version" --migrate >/dev/null; }
 counts() {
   local table expected got bad=0
-  while IFS='=' read -r key expected; do
-    case $key in count_*) ;; *) continue ;; esac
-    table=${key#count_}
-    got=$(docker exec "$id" psql -U postgres -d zeno -tAc "select count(*) from $table" | tr -d '\r')
-    [ "$got" = "$expected" ] || { echo "        $table: backup had $expected, restored $got" >&2; bad=1; }
-  done <"$manifest"
+  for table in "${counted_tables[@]}"; do
+    expected=$(read_count "$table") || return 1
+    if ! got=$(docker exec "$id" psql -U postgres -d zeno -v ON_ERROR_STOP=1 -tAc "select count(*) from $table" | tr -d '\r'); then
+      echo "        $table: could not count restored rows" >&2
+      bad=1
+    elif [ "$got" != "$expected" ]; then
+      echo "        $table: backup had $expected, restored $got" >&2
+      bad=1
+    fi
+  done
   return $bad
 }
 integrity() { docker run --rm --network "$id" -e DATABASE_URL="$url" "$prefix/api:$version" --check-integrity; }
@@ -83,6 +102,8 @@ keys() {
 
 echo "restore drill: $(basename "$backup") (taken $(value created_at), schema $(value schema_version), $(value bytes) bytes)"
 step "the file matches its checksum" checksum || exit 1
+step "the manifest has all required row counts" validate_counts || exit 1
+trap cleanup EXIT
 step "a throw-away database is up" start_database || exit 1
 step "decrypts and restores" restore || exit 1
 step "this code's migrations apply on top" migrate || exit 1
