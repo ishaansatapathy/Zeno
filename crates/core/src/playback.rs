@@ -180,8 +180,14 @@ impl PlaybackSigner {
         }
         let (key, context, payload, tag, key_id) = if let Some(rest) = token.strip_prefix(PREFIX) {
             let mut parts = rest.split('.');
+            // `u8::parse` also takes "+2" and "02"; only the canonical spelling is a token (see the test below).
             let id = parts
                 .next()
+                .filter(|s| {
+                    !s.is_empty()
+                        && s.bytes().all(|b| b.is_ascii_digit())
+                        && (*s == "0" || !s.starts_with('0'))
+                })
                 .and_then(|s| s.parse::<u8>().ok())
                 .ok_or(TokenError::Malformed)?;
             let payload = parts.next().ok_or(TokenError::Malformed)?;
@@ -420,5 +426,52 @@ mod tests {
             ring.verify(&token.replacen("v2.2.", "v2.9.", 1), Utc::now()),
             Err(TokenError::BadSignature)
         );
+    }
+
+    /// One token, one string. If `v2.+2.…` or `v2.002.…` also verified, the same grant would have many spellings, and
+    /// anything that remembers a token by its text (a deny-list, a log search, a cache key) could be walked around by
+    /// respelling it. Every single-edit neighbour of a valid token must be refused.
+    #[test]
+    fn exactly_one_string_verifies_for_a_token() {
+        let ring = PlaybackSigner::from_keyring(
+            "1:first-playback-secret-that-is-long-enough,2:second-playback-secret-that-is-long-enough",
+            2,
+        )
+        .unwrap();
+        for signer in [signer(), ring] {
+            let token = signer.sign(&claims(Duration::hours(1)));
+            let now = Utc::now();
+            let mut accepted = Vec::new();
+            let mut try_it = |what: String, candidate: String| {
+                if candidate != token && signer.verify(&candidate, now).is_ok() {
+                    accepted.push(what);
+                }
+            };
+            let chars: Vec<char> = (0u8..128).map(char::from).collect();
+            for at in 0..=token.len() {
+                for &c in &chars {
+                    let mut inserted = token.clone();
+                    inserted.insert(at, c);
+                    try_it(format!("insert {c:?} at {at}"), inserted);
+                    if at < token.len() {
+                        let mut replaced = token.clone();
+                        replaced.replace_range(at..at + 1, &c.to_string());
+                        try_it(format!("replace {at} with {c:?}"), replaced);
+                    }
+                }
+                if at < token.len() {
+                    let mut removed = token.clone();
+                    removed.remove(at);
+                    try_it(format!("remove {at}"), removed);
+                }
+                try_it(format!("truncate to {at}"), token[..at].to_string());
+            }
+            assert!(
+                accepted.is_empty(),
+                "{} respellings of one token verify, for example {:?}",
+                accepted.len(),
+                &accepted[..accepted.len().min(5)]
+            );
+        }
     }
 }
