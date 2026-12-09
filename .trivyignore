@@ -6,3 +6,10 @@
 # package manager to patch it with. Our binaries use rustls, not OpenSSL, and nothing in these images speaks
 # DTLS (the issue is a disclosure in DTLS handshake retransmission). Remove this when distroless is rebuilt.
 CVE-2026-84782 exp:2027-01-15
+
+# libc6 2.36-9+deb12u14 in the same distroless images. CVE-2026-136270 (HIGH): the OUTPUT_CHARSET environment variable is
+# not sanitised. Fixed in Debian as 2.36-9+deb12u15 (9 Dec 2026), but the newest distroless image (checked 9 Dec 2026,
+# digest 9dac0a79...) still carries u14 and cannot be patched in place. Nothing outside the container sets its
+# environment. Short on purpose: it ends on 16 Dec 2026, so if distroless has not been rebuilt by then, the scan goes red
+# again and someone has to look. Remove this as soon as it has.
+CVE-2026-136270 exp:2026-12-16
