@@ -52,6 +52,7 @@ db_test! {
         // The person is told, at the address on the account.
         let mails = app.mailer.wait_for(before + 1).await;
         assert!(mails[before..].iter().any(|m| m.to == "a@x.in" && m.subject.contains("password was changed")));
+        app.settle().await; // the audit event is written in the background
         let kinds: Vec<String> = sqlx::query_scalar("select kind from auth_events where kind like 'password_chang%' order by id")
             .fetch_all(&pool).await.unwrap();
         assert_eq!(kinds, ["password_changed"]);
@@ -68,6 +69,7 @@ db_test! {
         // Nothing changed: the same session works, and so does the same password.
         assert_eq!(app.get("/v1/auth/me").jar(&session).send().await.status, StatusCode::OK);
         assert_eq!(login(&app, "a@x.in", PASSWORD).await.status, StatusCode::OK);
+        app.settle().await; // the audit event is written in the background
         let kinds: Vec<String> = sqlx::query_scalar("select kind from auth_events where kind like 'password_chang%'")
             .fetch_all(&pool).await.unwrap();
         assert_eq!(kinds, ["password_change_failed"], "a refused try is on the record");
