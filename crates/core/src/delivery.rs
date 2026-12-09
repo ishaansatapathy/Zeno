@@ -94,7 +94,11 @@ impl CdnSigner {
         let (Some(exp), Some(sig)) = (exp, sig) else {
             return Err(TokenDenied::Missing);
         };
-        let Ok(expires) = exp.parse::<u64>() else {
+        // `u64::parse` also takes "+1300" and "01300", which would be a second spelling of the same grant.
+        let canonical = !exp.is_empty()
+            && exp.bytes().all(|b| b.is_ascii_digit())
+            && (exp == "0" || !exp.starts_with('0'));
+        let Some(expires) = canonical.then(|| exp.parse::<u64>().ok()).flatten() else {
             return Err(TokenDenied::BadSignature);
         };
         let Ok(provided) = URL_SAFE_NO_PAD.decode(sig) else {
@@ -231,6 +235,36 @@ mod tests {
             signer().verify(&path, Some(&exp), Some("%%%"), 1_001),
             Err(TokenDenied::BadSignature)
         );
+    }
+
+    #[test]
+    fn a_token_has_one_spelling() {
+        let url = signer().sign_at("v/a.ts", Duration::from_secs(60), 1_000);
+        let (path, exp, sig) = parts(&url);
+        assert_eq!(exp, "1060");
+        for respelled in [
+            "+1060", "01060", "001060", "1060 ", " 1060", "1060.0", "1_060",
+        ] {
+            assert_eq!(
+                signer().verify(&path, Some(respelled), Some(&sig), 1_001),
+                Err(TokenDenied::BadSignature),
+                "{respelled:?}"
+            );
+        }
+        // The signature too: the base64 text must be the canonical one, not a respelling of its last character.
+        let mut last = sig.clone();
+        last.pop();
+        for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".chars() {
+            let mut candidate = last.clone();
+            candidate.push(c);
+            if candidate != sig {
+                assert_ne!(
+                    signer().verify(&path, Some(&exp), Some(&candidate), 1_001),
+                    Ok(()),
+                    "{candidate}"
+                );
+            }
+        }
     }
 
     #[test]
