@@ -38,7 +38,15 @@ const nextConfig = {
       { key: "Referrer-Policy", value: "no-referrer" },
       { key: "X-Robots-Tag", value: "noindex, nofollow" },
     ];
+    // No page may be put inside another site's frame: a framed dashboard can be overlaid so that a signed-in person's
+    // clicks land on its buttons (clickjacking). Nothing of ours embeds these pages. The old header is for old browsers.
+    const unframable = [
+      { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+    ];
     return [
+      { source: "/:path*", headers: unframable },
       { source: "/verify-email/:token", headers: private_ },
       { source: "/reset-password/:token", headers: private_ },
       { source: "/invite/:token", headers: private_ },

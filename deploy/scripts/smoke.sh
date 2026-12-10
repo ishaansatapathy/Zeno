@@ -55,6 +55,7 @@ big=$(head -c 70000 /dev/zero | tr '\0' 'a' | curl "${APP[@]}" -X POST -H 'conte
 [ "$big" = "413" ] && pass "an oversized webhook body is refused at the edge" || fail "edge body limit (got $big)"
 curl "${APP[@]}" -D- -o /dev/null http://localhost:8088/ | tr -d '\r' > /tmp/zeno-smoke-headers.txt
 grep -qi '^x-content-type-options: nosniff' /tmp/zeno-smoke-headers.txt && pass "security headers are set" || fail "security headers"
+grep -qi "^content-security-policy: frame-ancestors 'none'" /tmp/zeno-smoke-headers.txt && pass "pages cannot be framed by another site" || fail "framing is allowed"
 ! grep -qi '^server:' /tmp/zeno-smoke-headers.txt && pass "no Server header" || fail "Server header present"
 
 echo "== what is published to the host"
