@@ -76,8 +76,8 @@ a planted token-shaped value with that configuration. Not covered: secrets that 
 
 ## Not reviewed yet
 
-Threat model (`threat-model.md` does not exist), line-by-line review of auth, the key vault, key server, webhooks, ffmpeg
-invocation, the playlist rewriter, presign/storage and the rate limiter, fuzzing of the playlist rewriter and ffprobe
-parsing beyond the generated tests above (`cargo-fuzz` is not installed here), ffmpeg input hardening with real hostile
-sample files, a full Content-Security-Policy (scripts, media, connections: only framing is restricted so far), and a review of
-user-supplied URLs rendered as links.
+The threat model now exists (`threat-model.md`); it is an inventory built from the code and tests I read, not an outside
+review. Still open: line-by-line review of auth, the key vault, key server, webhooks and the rate limiter (the tests
+above cover their behaviour, not their code), fuzzing beyond the generated tests (`cargo-fuzz` is not installed here),
+hostile real sample files for ffmpeg, a Content-Security-Policy for scripts and media (only framing is restricted), a
+review of user-supplied URLs rendered as links, and the staging-only checks.
