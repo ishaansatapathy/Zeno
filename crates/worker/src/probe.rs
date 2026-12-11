@@ -213,6 +213,22 @@ pub fn validate(probe: &Probe, limits: &Limits) -> Result<VideoInfo, JobError> {
             ),
         ));
     }
+    // The encoder sizes its output from the displayed shape, not the stored one: a small picture that declares
+    // non-square pixels of 100:1 would come out 100 times wider. Anything that is not a sane width is refused,
+    // including the nonsense (infinite, not a number) a hostile container can declare.
+    let shown_width = f64::from(video.height) * video.display_aspect;
+    if !shown_width.is_finite() || shown_width >= f64::from(limits.max_dimension) + 1.0 {
+        return Err(JobError::permanent(
+            "resolution_too_high",
+            format!("displays {}x{} wide", video.height, shown_width),
+        ));
+    }
+    if shown_width < 2.0 {
+        return Err(JobError::permanent(
+            "unsupported_media",
+            "displays less than 2 pixels wide",
+        ));
+    }
     if probe
         .duration_secs
         .is_some_and(|d| d > limits.max_duration_secs)
@@ -349,6 +365,42 @@ mod tests {
             {"codec_type":"video","width":4097,"height":1080,"side_data_list":[{"rotation":90}]}]}"#;
         assert_eq!(
             code(validate(&probe(tall_when_rotated), &LIMITS)),
+            "resolution_too_high"
+        );
+    }
+
+    /// A picture whose declared pixel shape makes it far wider (or narrower) than it is stored is refused: the encoder
+    /// would size its frames from that, not from the file's own width.
+    #[test]
+    fn a_declared_pixel_shape_cannot_inflate_the_output() {
+        let with_sar = |sar: &str| {
+            MP4.replace(
+                r#""sample_aspect_ratio":"1:1""#,
+                &format!(r#""sample_aspect_ratio":"{sar}""#),
+            )
+        };
+        assert!(validate(&probe(&with_sar("1:1")), &LIMITS).is_ok());
+        assert!(
+            validate(&probe(&with_sar("4:3")), &LIMITS).is_ok(),
+            "ordinary anamorphic footage stays"
+        );
+        // 1080 high at 16:9 is 1920 wide; the limit is 4096, so about 2.1:1 pixels is the most a 1080 picture can have.
+        for sar in ["100:1", "3:1", "1000000000:1", "1e999:1", "1e308:1e-308"] {
+            assert_eq!(
+                code(validate(&probe(&with_sar(sar)), &LIMITS)),
+                "resolution_too_high",
+                "{sar}"
+            );
+        }
+        assert_eq!(
+            code(validate(&probe(&with_sar("1:100000")), &LIMITS)),
+            "unsupported_media"
+        );
+        // Rotation does not get around it (a rotated picture's pixel shape stretches the other way).
+        let rotated = r#"{"format":{"format_name":"mov,mp4","duration":"5"},"streams":[
+            {"codec_type":"video","width":1080,"height":1920,"sample_aspect_ratio":"1:50","side_data_list":[{"rotation":90}]}]}"#;
+        assert_eq!(
+            code(validate(&probe(rotated), &LIMITS)),
             "resolution_too_high"
         );
     }
