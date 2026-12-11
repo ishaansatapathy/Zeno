@@ -3,6 +3,24 @@
 Findings from the Day 47 review, ranked, with what was done. Newest first. "Fixed" means a test fails without the fix.
 The review is **not finished**: the modules and techniques not yet covered are listed at the end.
 
+## Medium: an uploaded file's declared pixel shape could size the encoder's frames (fixed 12 Dec 2026)
+
+The worker checked a video's stored width and height against `MAX_DIMENSION` (4096), but the encoder sizes its output
+from the *displayed* shape (`scale=w=trunc(oh*dar/2)*2`, with `dar` taken from the file's sample aspect ratio). A
+1280x720 file declaring non-square pixels of 100:1 passed every check and asked ffmpeg for frames about 128 000 pixels
+wide: a few kilobytes of upload turned into an allocation of a hundred megabytes or more per frame. A ratio such as
+`1e999:1` parses to infinity, so the aspect was infinite or not a number. This is a resource-exhaustion path for any
+creator who can upload, bounded in practice only by the container's memory limit.
+
+Fix: `validate` now refuses a displayed width that is not finite or above the same limit (`resolution_too_high`), or
+under 2 pixels (`unsupported_media`), after rotation (`crates/worker/src/probe.rs`). Ordinary anamorphic footage (4:3)
+still passes. Test: `a_declared_pixel_shape_cannot_inflate_the_output`, which fails with the guard removed. Not run
+against real ffmpeg with a hostile file: the claim is about what the worker now lets reach it.
+
+Also noted, not changed: a file with no readable duration passes the duration limit
+(`a_missing_duration_falls_back_to_streams_and_is_otherwise_tolerated`). Time and output size are bounded elsewhere, but
+that was not re-checked today.
+
 ## Low: a stored playlist could smuggle an address past the rewriter in a line break (fixed 12 Dec 2026)
 
 `str::lines` splits on `\n` only. A tag line holding a lone `\r` (or U+0085, U+2028, U+2029, or NUL) passed the rewriter
@@ -50,6 +68,7 @@ expiry and signature. Access-token (JWT) `kid` is not affected: it sits inside t
 
 Threat model (`threat-model.md` does not exist), line-by-line review of auth, the key vault, key server, webhooks, ffmpeg
 invocation, the playlist rewriter, presign/storage and the rate limiter, fuzzing of the playlist rewriter and ffprobe
-parsing (needs `cargo-fuzz`, which is not installed here), ffmpeg input hardening samples, a history-wide secrets scan,
+parsing beyond the generated tests above (`cargo-fuzz` is not installed here), ffmpeg input hardening with real hostile
+sample files, a history-wide secrets scan,
 a full Content-Security-Policy (scripts, media, connections: only framing is restricted so far), and a review of
 user-supplied URLs rendered as links.
