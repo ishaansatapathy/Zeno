@@ -14,6 +14,7 @@ On every push to `main` and every pull request (`.github/workflows/ci.yml`):
 | `e2e` | the browser suite against a real API, worker and key server |
 | `extension` | the extension's unit and browser tests |
 | `audit` | `cargo audit` (two ignores, each with its reason in `.cargo/audit.toml`), and `cargo deny check licenses bans sources` (`deny.toml`: an allow-list of licences, no OpenSSL or native-tls, crates.io only) |
+| `secrets` | every commit in the history is scanned for secrets (gitleaks, image pinned by digest); the few public or made-up values it must accept are in `.gitleaks.toml`, each with its reason |
 | `containers` | builds every image, starts the production stack with the trial overrides, runs `deploy/scripts/smoke.sh` (which includes losing the database and restoring it) and `deploy/backup/test-drill.sh`, then scans each image (Trivy, fixable HIGH and CRITICAL; one dated ignore in `.trivyignore`) |
 
 **Migration lint** (`rust` job): from migration 0010 on, a migration may not contain `drop table`, `drop column`, `rename
@@ -65,7 +66,7 @@ second run waits.
 
 ## Branch protection (when more than one person pushes)
 
-Require the `rust`, `web`, `e2e`, `extension`, `audit` and `containers` checks; require branches to be up to date; linear
+Require the `rust`, `web`, `e2e`, `extension`, `audit`, `secrets` and `containers` checks; require branches to be up to date; linear
 history; no force-push to `main`; tags matching `v*` restricted to the maintainers.
 
 ## Not done

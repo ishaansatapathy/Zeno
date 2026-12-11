@@ -64,11 +64,20 @@ Tests: `exactly_one_string_verifies_for_a_token` tries every single-character in
 and every truncation of a token, for both signer formats; `a_token_has_one_spelling` does the same for the CDN token's
 expiry and signature. Access-token (JWT) `kid` is not affected: it sits inside the signed header.
 
+## Checked, nothing found: secrets in the git history (12 Dec 2026)
+
+gitleaks (v8.30.1, run in a container with the repository mounted read-only and no network) scanned all 472 commits. It
+reported 7 findings; each was opened and none is a secret: a unit-test fixture, a made-up key in the restore-drill test,
+the CI-only content key of the throw-away test database (44 characters, never used by a deployment, which generates its
+own), and the Chrome extension's **public** key. They are allowed by path in `.gitleaks.toml`, with reasons, and CI now
+repeats the scan on every push (`secrets` job), so a new finding fails the build. Checked that the scanner still catches
+a planted token-shaped value with that configuration. Not covered: secrets that were never committed (a developer's own
+`.env`, shell history), and rotation: nothing here proves old keys were rotated.
+
 ## Not reviewed yet
 
 Threat model (`threat-model.md` does not exist), line-by-line review of auth, the key vault, key server, webhooks, ffmpeg
 invocation, the playlist rewriter, presign/storage and the rate limiter, fuzzing of the playlist rewriter and ffprobe
 parsing beyond the generated tests above (`cargo-fuzz` is not installed here), ffmpeg input hardening with real hostile
-sample files, a history-wide secrets scan,
-a full Content-Security-Policy (scripts, media, connections: only framing is restricted so far), and a review of
+sample files, a full Content-Security-Policy (scripts, media, connections: only framing is restricted so far), and a review of
 user-supplied URLs rendered as links.
