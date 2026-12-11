@@ -3,6 +3,19 @@
 Findings from the Day 47 review, ranked, with what was done. Newest first. "Fixed" means a test fails without the fix.
 The review is **not finished**: the modules and techniques not yet covered are listed at the end.
 
+## Low: a stored playlist could smuggle an address past the rewriter in a line break (fixed 12 Dec 2026)
+
+`str::lines` splits on `\n` only. A tag line holding a lone `\r` (or U+0085, U+2028, U+2029, or NUL) passed the rewriter
+untouched, and a player such as hls.js treats `\r` as the end of a line: `#EXTINF:6\rhttps://evil.example/x.ts` would be
+read as a tag and then a segment address the rewriter never inspected. This needs a tampered or corrupted object in
+storage (the worker never writes one), which is exactly what the rewriter says it defends against, so this was a hole in
+its own promise. Not tried against a real player; the claim is about what the rewriter let through.
+
+Fix: a line with any control or line-break character is refused (`RewriteError::ControlCharacter`, in both
+`rewrite_media` and `rewrite_master`). Tests: 20 000 generated media playlists and 10 000 master playlists, mixing worker
+output, hostile lines and byte mutations; every accepted result must hold only our own addresses and no control
+character. Both tests fail without the fix. The generator is a seeded xorshift, so a failure prints the seed.
+
 ## Medium: any site could put a Zeno page in a frame (fixed 10 Dec 2026)
 
 The web app sent neither `Content-Security-Policy: frame-ancestors` nor `X-Frame-Options`. A hostile page could load the
