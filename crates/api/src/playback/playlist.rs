@@ -27,6 +27,16 @@ pub enum RewriteError {
     UnexpectedUri(String),
     #[error("the media playlist is not encrypted with the video's key")]
     NotEncrypted,
+    #[error("a line holds a control or line-break character")]
+    ControlCharacter,
+}
+
+/// Text that a player may read as the end of a line. `str::lines` splits on `\n` only, so a lone `\r` (or NEL, or a
+/// Unicode line separator) inside a tag would let whatever follows it be read by the player as a line of its own: a
+/// segment or playlist address the rewriter never saw.
+fn has_line_break_or_control(line: &str) -> bool {
+    line.chars()
+        .any(|c| c.is_control() || matches!(c, '\u{0085}' | '\u{2028}' | '\u{2029}'))
 }
 
 fn is_playlist(text: &str) -> bool {
@@ -58,6 +68,9 @@ pub fn rewrite_master(
         let line = line.trim_end();
         if line.is_empty() {
             continue;
+        }
+        if has_line_break_or_control(line) {
+            return Err(RewriteError::ControlCharacter);
         }
         if line.starts_with('#') {
             // Our masters only carry variant streams; any tag with its own URI (alternate audio,
@@ -97,6 +110,9 @@ pub fn rewrite_media(
         let line = line.trim_end();
         if line.is_empty() {
             continue;
+        }
+        if has_line_break_or_control(line) {
+            return Err(RewriteError::ControlCharacter);
         }
         if line.starts_with("#EXT-X-KEY:") {
             if line.contains("METHOD=NONE") || line.matches("URI=").count() != 1 {
@@ -405,5 +421,167 @@ mod tests {
     fn the_constants_match_what_the_worker_writes() {
         assert_eq!(KEY_URI_PLACEHOLDER, "zeno-key://video");
         assert_eq!(STORED_PLAYLIST_NAME, "index.m3u8");
+    }
+
+    /// A small deterministic generator, so a failure names the seed that reproduces it.
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+    }
+
+    /// Lines a worker would write, and lines a tampered object might carry.
+    const LINES: &[&str] = &[
+        "#EXTM3U",
+        "#EXT-X-VERSION:3",
+        "#EXT-X-TARGETDURATION:6",
+        "#EXT-X-KEY:METHOD=AES-128,URI=\"zeno-key://video\",IV=0x00000000000000000000000000000000",
+        "#EXT-X-KEY:METHOD=AES-128,URI=\"zeno-key://video/0\"",
+        "#EXT-X-KEY:METHOD=AES-128,URI=\"zeno-key://video/1\"",
+        "#EXT-X-KEY:METHOD=NONE",
+        "#EXT-X-KEY:METHOD=AES-128,URI=\"https://evil.example/k\"",
+        "#EXT-X-KEY:METHOD=AES-128,URI=\"zeno-key://video\",URI=\"https://evil.example/k\"",
+        "#EXT-X-MAP:URI=\"https://evil.example/init.mp4\"",
+        "#EXT-X-SESSION-KEY:METHOD=AES-128,URI=\"https://evil.example/k\"",
+        "#EXTINF:6.000000,",
+        "#EXTINF:6.000000,title",
+        "#EXTINF:6\rhttps://evil.example/x.ts",
+        "#EXTINF:6\u{0085}https://evil.example/x.ts",
+        "#EXTINF:6\u{2028}https://evil.example/x.ts",
+        "#EXT-X-ENDLIST",
+        "seg_00000.ts",
+        "seg_00001.ts",
+        "https://evil.example/x.ts",
+        "//evil.example/x.ts",
+        "../seg.ts",
+        "a/b.ts",
+        "seg.ts?x=1",
+        ".hidden.ts",
+        " seg_00002.ts",
+        "seg_00003.ts\rhttps://evil.example/y.ts",
+        "seg_00004.ts\u{0}",
+        "",
+    ];
+
+    fn check_media_output(out: &str, seed: u64) {
+        let mut keyed = false;
+        for line in out.lines() {
+            assert!(
+                !line
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '\u{0085}' | '\u{2028}' | '\u{2029}')),
+                "seed {seed}: a control or line-break character reached the viewer: {line:?}"
+            );
+            if line.starts_with("#EXT-X-KEY:") {
+                let uri = line
+                    .split("URI=\"")
+                    .nth(1)
+                    .and_then(|r| r.split('"').next());
+                assert!(
+                    uri.is_some_and(|u| u.starts_with("https://keys/")),
+                    "seed {seed}: {line:?}"
+                );
+                keyed = true;
+            } else if line.starts_with('#') {
+                assert!(!line.contains("URI="), "seed {seed}: {line:?}");
+            } else {
+                assert!(keyed, "seed {seed}: a segment before any key: {line:?}");
+                let name = line
+                    .strip_prefix("https://storage/")
+                    .and_then(|r| r.strip_suffix("?sig"));
+                assert!(
+                    name.is_some_and(is_safe_segment_name),
+                    "seed {seed}: not one of ours: {line:?}"
+                );
+            }
+        }
+        assert!(!out.contains("zeno-key"), "seed {seed}");
+    }
+
+    /// Whatever sits in storage, what leaves is either refused or made only of our own addresses.
+    #[test]
+    fn a_media_playlist_is_refused_or_made_only_of_our_own_addresses() {
+        let mut accepted = 0;
+        for seed in 1..=20_000u64 {
+            let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let mut text = String::from("#EXTM3U\n");
+            for _ in 0..rng.below(14) {
+                text.push_str(LINES[rng.below(LINES.len())]);
+                text.push(if rng.below(9) == 0 { '\r' } else { '\n' });
+            }
+            if rng.below(4) == 0 {
+                // A byte-level mutation of what the worker would have written.
+                let mut bytes = text.into_bytes();
+                for _ in 0..rng.below(4) {
+                    if !bytes.is_empty() {
+                        let at = rng.below(bytes.len());
+                        let pool = b" #\r\n\t\"=:/.,\\?0a";
+                        bytes[at] = pool[rng.below(pool.len())];
+                    }
+                }
+                text = String::from_utf8_lossy(&bytes).into_owned();
+            }
+            if let Ok(out) = rewrite_media(
+                &text,
+                |_| "https://keys/k".to_owned(),
+                |n| format!("https://storage/{n}?sig"),
+            ) {
+                accepted += 1;
+                check_media_output(&out, seed);
+            }
+        }
+        assert!(
+            accepted > 200,
+            "the generator should produce playlists that pass too ({accepted})"
+        );
+    }
+
+    #[test]
+    fn a_master_playlist_is_refused_or_points_only_at_our_renditions() {
+        let renditions = names(&["144p", "720p", "audio"]);
+        let pool: &[&str] = &[
+            "#EXT-X-VERSION:3",
+            "#EXT-X-STREAM-INF:BANDWIDTH=250000,RESOLUTION=256x144",
+            "#EXT-X-STREAM-INF:BANDWIDTH=900000\rhttps://evil.example/m.m3u8",
+            "#EXT-X-MEDIA:TYPE=AUDIO,URI=\"https://evil.example/a.m3u8\"",
+            "144p/index.m3u8",
+            "720p/index.m3u8",
+            "https://evil.example/m.m3u8",
+            "../x/index.m3u8",
+            "144p/index.m3u8\rhttps://evil.example/m.m3u8",
+            "1080p/index.m3u8",
+        ];
+        let mut accepted = 0;
+        for seed in 1..=10_000u64 {
+            let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let mut text = String::from("#EXTM3U\n");
+            for _ in 0..rng.below(8) {
+                text.push_str(pool[rng.below(pool.len())]);
+                text.push('\n');
+            }
+            if let Ok(out) = rewrite_master(&text, &renditions, "TOKEN") {
+                accepted += 1;
+                for line in out.lines() {
+                    assert!(!line.chars().any(char::is_control), "seed {seed}: {line:?}");
+                    if !line.starts_with('#') {
+                        let name = line.strip_suffix(".m3u8?t=TOKEN");
+                        assert!(
+                            name.is_some_and(|n| renditions.iter().any(|r| r == n)),
+                            "seed {seed}: {line:?}"
+                        );
+                    } else {
+                        assert!(!line.contains("URI="), "seed {seed}: {line:?}");
+                    }
+                }
+            }
+        }
+        assert!(accepted > 100, "{accepted}");
     }
 }
