@@ -86,7 +86,15 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!("production is configured with Razorpay test keys: no real money will move");
     }
 
-    let db = zeno_core::db::connect(&config.core.database_url, 10)
+    // Each request that touches the database holds one connection for as long as its queries take, so this number is
+    // the ceiling on concurrent queries, and with it on requests per second (deploy/loadtest/README.md). The
+    // database's own limit (`max_connections`, 100 by default) is shared by every service that connects to it.
+    let pool_size: u32 = zeno_core::config::parse_or("DB_MAX_CONNECTIONS", 10u32)
+        .context("invalid configuration")?;
+    if !(1..=500).contains(&pool_size) {
+        bail!("DB_MAX_CONNECTIONS must be between 1 and 500, not {pool_size}");
+    }
+    let db = zeno_core::db::connect(&config.core.database_url, pool_size)
         .await
         .context("could not connect to Postgres")?;
     // Development applies the schema as it starts. A deployment that applies it as a separate step, as a role

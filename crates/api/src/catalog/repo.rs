@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use sqlx::PgExecutor;
+use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
 
 use crate::catalog::dto::{Filter, Sort};
@@ -87,15 +87,16 @@ pub async fn lessons<'e>(
     .await
 }
 
+/// How close a title must be to the query to count as a typo of it, `0` to `1` (see migration 0046).
+const WORD_SIMILARITY_THRESHOLD: &str = "0.4";
+
 /// Search and browse. With text, a course matches when its weighted full-text vector matches the
 /// query, or (for queries of four characters or more) some word of its title is close enough to
-/// it to be a typo; relevance mixes the two. The typo check scans the published courses, which
-/// is cheap at this scale; a trigram index would only help once the catalogue is far larger.
-pub async fn search<'e>(
-    db: impl PgExecutor<'e>,
-    filter: &Filter,
-    fetch: i64,
-) -> Result<Vec<CardRow>, sqlx::Error> {
+/// it to be a typo; relevance mixes the two. Both checks can use an index (migration 0046 added the
+/// trigram one); without it the typo check read every published course, 128 ms at 20 000 courses.
+/// Relevance uses `ts_rank`, not `ts_rank_cd`: every match is ranked before the page is cut, and at 2 000 matches the
+/// cover-density variant took 116 ms against 3 ms (it also rewards words that sit close together, which this loses).
+pub async fn search(db: &PgPool, filter: &Filter, fetch: i64) -> Result<Vec<CardRow>, sqlx::Error> {
     let newest = "c.published_at desc, c.id desc";
     let order = match (filter.sort, filter.text.is_some()) {
         (Some(Sort::PriceAsc), _) => format!("c.price_paise asc, {newest}"),
@@ -104,16 +105,32 @@ pub async fn search<'e>(
             newest.to_owned()
         }
         (Some(Sort::Relevance) | None, true) => format!(
-            "(ts_rank_cd(c.search_vector, websearch_to_tsquery('simple', $1)) \
+            "(ts_rank(c.search_vector, websearch_to_tsquery('simple', $1)) \
               + word_similarity(lower($1), lower(c.title))) desc, {newest}"
         ),
     };
-    sqlx::query_as(&format!(
+    // The text condition is only written when there is text, so the planner never has to reason about `$1 is null`.
+    let text = if filter.text.is_some() {
+        "and (c.search_vector @@ websearch_to_tsquery('simple', $1) \
+              or (char_length($1) >= 4 and lower($1) <% lower(c.title)))"
+    } else {
+        "and $1::text is null"
+    };
+    // The operator `<%` reads the threshold from a setting, so a text search sets it for its own transaction. A
+    // search without text does not touch it and runs on the pool as before.
+    let mut tx = if filter.text.is_some() {
+        let mut tx = db.begin().await?;
+        sqlx::query("select set_config('pg_trgm.word_similarity_threshold', $1, true)")
+            .bind(WORD_SIMILARITY_THRESHOLD)
+            .execute(&mut *tx)
+            .await?;
+        Some(tx)
+    } else {
+        None
+    };
+    let sql = format!(
         "select {CARD_COLUMNS} {CARD_FROM} \
-           and ($1::text is null \
-                or c.search_vector @@ websearch_to_tsquery('simple', $1) \
-                or (char_length($1) >= 4 \
-                    and word_similarity(lower($1), lower(c.title)) >= 0.4)) \
+           {text} \
            and ($2::text is null or c.language = $2) \
            and ($3::text is null or c.level = $3) \
            and (not $4 or c.price_paise = 0) \
@@ -121,16 +138,23 @@ pub async fn search<'e>(
            and ($6::bigint is null or c.price_paise <= $6) \
            and ($7::uuid is null or c.creator_id = $7) \
          order by {order} limit $8 offset $9"
-    ))
-    .bind(filter.text.as_deref())
-    .bind(filter.language.as_deref())
-    .bind(filter.level.as_deref())
-    .bind(filter.free_only)
-    .bind(filter.min_price)
-    .bind(filter.max_price)
-    .bind(filter.creator_id)
-    .bind(fetch)
-    .bind(i64::from(filter.offset))
-    .fetch_all(db)
-    .await
+    );
+    let query = sqlx::query_as(&sql)
+        .bind(filter.text.as_deref())
+        .bind(filter.language.as_deref())
+        .bind(filter.level.as_deref())
+        .bind(filter.free_only)
+        .bind(filter.min_price)
+        .bind(filter.max_price)
+        .bind(filter.creator_id)
+        .bind(fetch)
+        .bind(i64::from(filter.offset));
+    let rows = match tx.as_mut() {
+        Some(tx) => query.fetch_all(&mut **tx).await?,
+        None => query.fetch_all(db).await?,
+    };
+    if let Some(tx) = tx {
+        tx.commit().await?;
+    }
+    Ok(rows)
 }
