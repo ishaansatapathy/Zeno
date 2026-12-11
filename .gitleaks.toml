@@ -1,0 +1,21 @@
+# Secret scanning (`gitleaks`, run by CI over the whole history). What it is told to accept, and why. Every entry is a
+# value that is public or made up. A real secret is never allowed here: rotate it instead.
+
+title = "Zeno"
+
+[extend]
+useDefault = true
+
+# The Chrome extension's PUBLIC key. It pins the extension's ID, and the browser shows it to anyone.
+[[allowlists]]
+description = "public extension key"
+paths = ['''extension/src/manifest\.json''']
+
+# Values made up for tests, never used by a deployment: init-secrets.sh generates real ones at random.
+[[allowlists]]
+description = "test fixtures and CI-only keys"
+paths = [
+  '''deploy/backup/test-drill\.sh''',   # a secret and the video key sealed with it, to prove a restore can open them
+  '''crates/api/src/config\.rs''',     # a unit test's CDN secret
+  '''\.github/workflows/ci\.yml''',    # CONTENT_KEY_SECRET for the throw-away CI database
+]

@@ -313,6 +313,21 @@ jobs:
       # Licences, banned crates (a second TLS stack), registries. deny.toml says why each rule is there.
       - run: cargo deny check licenses bans sources
 
+  # Every commit ever pushed is scanned for secrets, not just this one: a key removed in a later commit is still in
+  # the history. The image is pinned by digest; findings are redacted in the log. Allowed values: .gitleaks.toml.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo
+          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+
   # Builds the container images, starts the production stack (with the local-trial overrides) and checks what
   # deploy/compose.prod.yml promises: routing, nothing private published, unprivileged read-only containers, TLS and
   # least-privilege roles for the database, and a clean stop on SIGTERM. Then scans the images.
