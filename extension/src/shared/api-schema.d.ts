@@ -660,6 +660,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in creator's plan, what it allows, and how much of that they use.
+         * @description Limits stop new things only: someone over a limit (after moving to a smaller plan, say) keeps everything they
+         *     have and is told, when they try to add more, which limit it is. Uploads over the storage limit are refused with
+         *     `413 storage_quota_exceeded`, and a video over the plan's count with `403 video_limit_reached`.
+         */
+        get: operations["plan_show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/storage": {
         parameters: {
             query?: never;
@@ -1781,6 +1803,47 @@ export interface components {
         };
         /** @enum {string} */
         PayloadSource: "payment" | "webhook";
+        PlanEnvelope: {
+            plan: components["schemas"]["PlanResponse"];
+        };
+        PlanLimits: {
+            /**
+             * Format: int64
+             * @description What the creator may keep, in bytes: their own limit if an operator set one, else the plan's, else the
+             *     service's default.
+             */
+            storage_bytes: number;
+            /**
+             * Format: int64
+             * @description How many videos they may have at once. Absent when the plan sets no cap.
+             */
+            videos?: number | null;
+            /**
+             * Format: int64
+             * @description People a workspace they started may hold, counting open invitations.
+             */
+            workspace_people: number;
+        };
+        PlanResponse: {
+            /**
+             * Format: date-time
+             * @description When the trial or the paid period ends, if it does.
+             */
+            ends_at?: string | null;
+            /** @description `starter`, `internal`, ... */
+            id: string;
+            limits: components["schemas"]["PlanLimits"];
+            name: string;
+            /** @description `trial`, `active` or `past_due` when a subscription counts; absent when the creator is on `starter` by default. */
+            status?: string | null;
+            usage: components["schemas"]["PlanUsage"];
+        };
+        PlanUsage: {
+            /** Format: int64 */
+            storage_bytes: number;
+            /** Format: int64 */
+            videos: number;
+        };
         PlaybackEnvelope: {
             playback: components["schemas"]["PlaybackResponse"];
         };
@@ -5553,6 +5616,55 @@ export interface operations {
                 };
             };
             429: components["responses"]["IngressRateLimited"];
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plan_show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plan, its limits and the use so far. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanEnvelope"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `too_many_requests` */
+            429: {
+                headers: {
+                    /** @description Seconds until the budget is available again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
