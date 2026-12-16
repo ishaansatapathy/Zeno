@@ -11,7 +11,10 @@
 # (`docker image inspect <tag> --format '{{index .RepoDigests 0}}'`), change it here, rebuild, scan.
 
 ARG RUST_IMAGE=rust:1.99.1-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
-ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
+# The runtime is Debian 13 while the compiler image is Debian 12: a binary linked against the older glibc runs on the
+# newer one, not the other way round. Debian 12's distroless image stopped being rebuilt (libc6 stayed at 2.36-9+deb12u14
+# after the fix, deb12u15, shipped), so it could no longer pass the image scan.
+ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 ARG DEBIAN_IMAGE=debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 # ---- dependency recipe: changes only when a Cargo.toml or the lockfile does ----------------------------------

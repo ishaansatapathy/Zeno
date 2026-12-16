@@ -16,7 +16,7 @@ Removing the refusal is a decision for the day those two exist, not a flag to fl
 
 | Image | Base | Contains | Runs as |
 | --- | --- | --- | --- |
-| `api`, `keyserver`, `live` | distroless `cc-debian12:nonroot` | the one binary | uid 65532 |
+| `api`, `keyserver`, `live` | distroless `cc-debian13:nonroot` | the one binary | uid 65532 |
 | `worker` | `debian:bookworm-slim` | `worker`, `key-rotation`, ffmpeg | uid 10001 |
 | `web` | `node:22-bookworm-slim` | the Next standalone server | uid 1000 |
 
