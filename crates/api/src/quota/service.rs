@@ -2,17 +2,27 @@ use axum::http::StatusCode;
 use uuid::Uuid;
 
 use crate::error::ApiError;
+use crate::plans::service as plans;
 use crate::quota::repo::{self, Usage};
 use crate::state::AppState;
 use crate::videos::repo::{self as videos, NewVideoRow, VideoRow};
 
-/// The default is kept as the database keeps it, a signed number.
-fn default_quota(state: &AppState) -> i64 {
-    i64::try_from(state.config.default_storage_quota_bytes).unwrap_or(i64::MAX)
+/// What a person may keep when no limit was set on their account itself: their plan's, else the service's default
+/// (kept as the database keeps it, a signed number).
+async fn default_quota<'e>(
+    db: impl sqlx::PgExecutor<'e>,
+    state: &AppState,
+    user_id: Uuid,
+) -> Result<i64, sqlx::Error> {
+    let plan = plans::current(db, user_id).await?;
+    Ok(plan.limits.storage_bytes.unwrap_or_else(|| {
+        i64::try_from(state.config.default_storage_quota_bytes).unwrap_or(i64::MAX)
+    }))
 }
 
 pub async fn usage(state: &AppState, user_id: Uuid) -> Result<Usage, ApiError> {
-    repo::usage(&state.db, user_id, default_quota(state), None)
+    let default = default_quota(&state.db, state, user_id).await?;
+    repo::usage(&state.db, user_id, default, None)
         .await?
         .ok_or_else(|| ApiError::unauthorized("unauthenticated", "Sign in to continue."))
 }
@@ -55,12 +65,32 @@ pub async fn check_room(state: &AppState, user_id: Uuid, needed: i64) -> Result<
     if usage.used_bytes.saturating_add(needed) > usage.quota_bytes {
         return Err(exceeded(&usage, needed));
     }
+    let plan = plans::current(&state.db, user_id).await?;
+    if let Some(error) = video_limit(&plan, &usage) {
+        return Err(error);
+    }
     Ok(())
+}
+
+/// What is said when the plan allows no more videos. It names the plan and the number, so the person knows which
+/// limit it is and what to do.
+pub fn video_limit(plan: &plans::Plan, usage: &Usage) -> Option<ApiError> {
+    let max = plan.limits.videos?;
+    (usage.videos >= max).then(|| ApiError::Http {
+        status: StatusCode::FORBIDDEN,
+        code: "video_limit_reached",
+        message: format!(
+            "Your {} plan allows {max} videos and you have {}. Delete one you no longer need, or move to a bigger plan, to add more.",
+            plan.name, usage.videos,
+        ),
+    })
 }
 
 pub enum InsertError {
     /// There is not room for this video.
     Full(Usage),
+    /// The plan allows no more videos; carries what to say.
+    PlanLimit(ApiError),
     Db(sqlx::Error),
 }
 
@@ -84,11 +114,17 @@ pub async fn insert_within_room(
         // The account is gone: the insert would fail on the foreign key all the same.
         return Err(InsertError::Db(sqlx::Error::RowNotFound));
     }
-    let usage = repo::usage(&mut *tx, video.owner_id, default_quota(state), None)
+    let default = default_quota(&mut *tx, state, video.owner_id).await?;
+    let usage = repo::usage(&mut *tx, video.owner_id, default, None)
         .await?
         .ok_or(InsertError::Db(sqlx::Error::RowNotFound))?;
     if usage.used_bytes.saturating_add(needed) > usage.quota_bytes {
         return Err(InsertError::Full(usage));
+    }
+    // Counted under the account's lock, like the bytes: two uploads started together cannot both take the last place.
+    let plan = plans::current(&mut *tx, video.owner_id).await?;
+    if let Some(error) = video_limit(&plan, &usage) {
+        return Err(InsertError::PlanLimit(error));
     }
     let row = videos::insert(&mut *tx, video).await?;
     tx.commit().await?;
@@ -146,7 +182,8 @@ pub async fn ensure_final_size(
     video_id: Uuid,
     size: i64,
 ) -> Result<(), ApiError> {
-    let usage = repo::usage(db, user_id, default_quota(state), Some(video_id))
+    let default = default_quota(&mut *db, state, user_id).await?;
+    let usage = repo::usage(db, user_id, default, Some(video_id))
         .await?
         .ok_or_else(|| ApiError::unauthorized("unauthenticated", "Sign in to continue."))?;
     if usage.used_bytes.saturating_add(size) > usage.quota_bytes {

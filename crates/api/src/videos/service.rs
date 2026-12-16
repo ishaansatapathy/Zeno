@@ -170,6 +170,7 @@ pub async fn create(
             }
             return Err(match failure {
                 InsertError::Full(usage) => quota::exceeded(&usage, size),
+                InsertError::PlanLimit(error) => error,
                 InsertError::Db(err) => err.into(),
             });
         }
@@ -235,6 +236,12 @@ pub async fn create_streaming(
                 tracing::error!(error = ?abort_err, "could not abort orphaned upload");
             }
             return Err(quota::exceeded(&usage, 1));
+        }
+        Err(InsertError::PlanLimit(error)) => {
+            if let Err(abort_err) = state.store.abort_multipart(&key, &upload_id).await {
+                tracing::error!(error = ?abort_err, "could not abort orphaned upload");
+            }
+            return Err(error);
         }
         Err(InsertError::Db(err)) => {
             if let Err(abort_err) = state.store.abort_multipart(&key, &upload_id).await {

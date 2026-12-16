@@ -20,6 +20,13 @@ use crate::workspaces::repo;
 pub const MAX_OWNED: i64 = 5;
 /// Members and open invitations together, so a workspace cannot grow past this by inviting faster than people join.
 pub const MAX_PEOPLE: i64 = 50;
+
+/// How many people a workspace may hold: what the plan of the person who first owned it says, else `MAX_PEOPLE`.
+/// Someone already in stays in when this goes down; it only decides whether the next one can join.
+async fn people_limit(db: &mut sqlx::PgConnection, workspace: Uuid) -> Result<i64, sqlx::Error> {
+    let plan = crate::plans::service::for_workspace(db, workspace).await?;
+    Ok(plan.limits.workspace_people.unwrap_or(MAX_PEOPLE))
+}
 pub const INVITE_DAYS: i64 = 7;
 const MAX_TOKEN_LEN: usize = 128;
 
@@ -286,10 +293,10 @@ pub async fn invite(
     repo::retire_expired_invites(&mut *tx, id, &email).await?;
     let people =
         repo::count_members(&mut *tx, id).await? + repo::count_live_invites(&mut *tx, id).await?;
-    if people >= MAX_PEOPLE {
+    if people >= people_limit(&mut tx, id).await? {
         return Err(conflict(
             "workspace_full",
-            "This workspace has as many people, counting open invitations, as it can hold.",
+            "This workspace has as many people, counting open invitations, as its plan can hold.",
         ));
     }
     if let Err(err) = repo::insert_invite(
@@ -413,7 +420,9 @@ pub async fn accept(
         .await?
         .is_none()
     {
-        if repo::count_members(&mut *tx, invite.workspace_id).await? >= MAX_PEOPLE {
+        if repo::count_members(&mut *tx, invite.workspace_id).await?
+            >= people_limit(&mut tx, invite.workspace_id).await?
+        {
             return Err(conflict("workspace_full", "This workspace is full."));
         }
         repo::insert_member(&mut *tx, invite.workspace_id, user.id, invite.role).await?;
