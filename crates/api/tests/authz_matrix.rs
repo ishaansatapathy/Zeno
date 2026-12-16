@@ -717,6 +717,7 @@ fn rows() -> Vec<Row> {
         row(get.clone(), "/v1/courses/{course}/progress", EnrolledOnly),
         row(get.clone(), "/v1/me/continue-watching", Signed),
         row(get.clone(), "/v1/me/storage", Signed),
+        row(get.clone(), "/v1/me/plan", Signed),
         row(get.clone(), "/v1/me/consents", Signed),
         row(put.clone(), "/v1/me/consents", Signed).json(|_, _| json!({"privacy_version": zeno_api::privacy::routes::PRIVACY_VERSION, "terms_version": zeno_api::privacy::routes::TERMS_VERSION, "analytics": false, "marketing_email": false})),
         row(get.clone(), "/v1/me/export", Signed),

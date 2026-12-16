@@ -4462,6 +4462,73 @@
         ]
       }
     },
+    "/v1/me/plan": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "The signed-in creator's plan, what it allows, and how much of that they use.",
+        "description": "Limits stop new things only: someone over a limit (after moving to a smaller plan, say) keeps everything they\nhave and is told, when they try to add more, which limit it is. Uploads over the storage limit are refused with\n`413 storage_quota_exceeded`, and a video over the plan's count with `403 video_limit_reached`.",
+        "operationId": "plan_show",
+        "responses": {
+          "200": {
+            "description": "The plan, its limits and the use so far.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until the budget is available again."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/storage": {
       "get": {
         "tags": [
@@ -10525,6 +10592,100 @@
           "payment",
           "webhook"
         ]
+      },
+      "PlanEnvelope": {
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanResponse"
+          }
+        }
+      },
+      "PlanLimits": {
+        "type": "object",
+        "required": [
+          "storage_bytes",
+          "workspace_people"
+        ],
+        "properties": {
+          "storage_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the creator may keep, in bytes: their own limit if an operator set one, else the plan's, else the\nservice's default."
+          },
+          "videos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many videos they may have at once. Absent when the plan sets no cap."
+          },
+          "workspace_people": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People a workspace they started may hold, counting open invitations."
+          }
+        }
+      },
+      "PlanResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "limits",
+          "usage"
+        ],
+        "properties": {
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the trial or the paid period ends, if it does."
+          },
+          "id": {
+            "type": "string",
+            "description": "`starter`, `internal`, ..."
+          },
+          "limits": {
+            "$ref": "#/components/schemas/PlanLimits"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`trial`, `active` or `past_due` when a subscription counts; absent when the creator is on `starter` by default."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/PlanUsage"
+          }
+        }
+      },
+      "PlanUsage": {
+        "type": "object",
+        "required": [
+          "storage_bytes",
+          "videos"
+        ],
+        "properties": {
+          "storage_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "videos": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "PlayRequest": {
         "type": "object",

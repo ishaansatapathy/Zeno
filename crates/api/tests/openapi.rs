@@ -96,6 +96,7 @@ const ROUTERS: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     ("crates/api/src/quota/routes.rs", &[("me_router", "/v1/me")]),
+    ("crates/api/src/plans/routes.rs", &[("me_router", "/v1/me")]),
     (
         "crates/api/src/privacy/routes.rs",
         &[("me_router", "/v1/me")],
@@ -1133,6 +1134,15 @@ db_test! {
         assert_eq!(shown.status, StatusCode::OK, "{:?}", shown.body);
         assert_eq!(shown.body["storage"]["used_bytes"], 0);
         contract.check("get", storage, &shown);
+
+        let plan = "/v1/me/plan";
+        let plan_signed_out = app.get(plan).send().await;
+        assert_eq!(plan_signed_out.status, StatusCode::UNAUTHORIZED, "{:?}", plan_signed_out.body);
+        contract.check("get", plan, &plan_signed_out);
+        let plan_shown = app.get(plan).jar(&owner).send().await;
+        assert_eq!(plan_shown.status, StatusCode::OK, "{:?}", plan_shown.body);
+        assert_eq!(plan_shown.body["plan"]["id"], "starter");
+        contract.check("get", plan, &plan_shown);
 
         // The library asks after every upload and delete, but not without end.
         let mut limited = None;
