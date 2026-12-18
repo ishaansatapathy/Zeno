@@ -182,6 +182,7 @@ pub fn make_state_with(
         view_flush_interval_secs: 60,
         invoices: zeno_api::invoices::InvoicesConfig::disabled(),
         ledger: zeno_api::ledger::LedgerConfig::defaults(),
+        support_email: None,
     };
     tweak(&mut config);
     let store = S3Store::new(&config.storage).unwrap();

@@ -464,3 +464,22 @@ db_test! {
         assert_eq!(run().await.unwrap(), 0);
     }
 }
+
+db_test! {
+    async fn a_configured_support_address_is_the_one_a_creator_is_told_to_write_to(pool: PgPool) {
+        let app = app_with_tweaked_config(pool.clone(), |config| config.support_email = Some("billing@zeno.test".into()));
+        let _asha = signup_creator(&app, "asha@usage.in").await;
+        let owner = user_id(&pool, "asha@usage.in").await;
+        lapse(&pool, owner, "pro", 2).await;
+        assert_eq!(zeno_api::billing::dunning::run_once(&app.state).await.unwrap(), 1);
+        lapse(&pool, owner, "pro", 9).await;
+        assert_eq!(zeno_api::billing::dunning::run_once(&app.state).await.unwrap(), 1);
+        app.settle().await;
+        let mails: Vec<_> = app.mailer.sent().into_iter().filter(|m| m.to == "asha@usage.in" && !m.subject.to_lowercase().contains("verify")).collect();
+        assert_eq!(mails.len(), 2, "{mails:?}");
+        for mail in mails {
+            assert!(mail.text.contains("write to billing@zeno.test."), "{}", mail.text);
+            assert!(!mail.text.contains("reply to this message"), "{}", mail.text);
+        }
+    }
+}

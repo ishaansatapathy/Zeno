@@ -59,6 +59,9 @@ pub struct ApiConfig {
     pub invoices: InvoicesConfig,
     /// The earnings ledger: the fallback gateway fee and the smallest payout.
     pub ledger: LedgerConfig,
+    /// Where a creator is told to write about a payment (`SUPPORT_EMAIL`). Unset, the billing emails say to reply to
+    /// the message, which only works if whoever sends it reads the replies.
+    pub support_email: Option<String>,
 }
 
 impl ApiConfig {
@@ -113,6 +116,16 @@ impl ApiConfig {
         }
         let invoices = InvoicesConfig::from_env()?;
         let ledger = LedgerConfig::from_env()?;
+        let support_email =
+            match var("SUPPORT_EMAIL") {
+                None => None,
+                Some(raw) => Some(crate::auth::validation::email(&raw).map_err(|_| {
+                    ConfigError::Invalid {
+                        name: "SUPPORT_EMAIL",
+                        reason: "must be one email address".into(),
+                    }
+                })?),
+            };
         let reconcile_interval_secs = parse_or("RECONCILE_INTERVAL_SECS", 300u64)?;
         if !(30..=3600).contains(&reconcile_interval_secs) {
             return Err(ConfigError::Invalid {
@@ -200,6 +213,7 @@ impl ApiConfig {
             view_flush_interval_secs,
             invoices,
             ledger,
+            support_email,
         })
     }
 }

@@ -10,6 +10,11 @@ use crate::state::AppState;
 /// Hourly. The stage a creator is in is worked out from the dates whenever it is read (`plans::repo`), so this job
 /// decides nothing about access: it only tells the creator, once per stage, and keeps the stored status honest.
 pub fn spawn_periodic(state: AppState) {
+    if state.config.support_email.is_none() {
+        tracing::warn!(
+            "SUPPORT_EMAIL is not set: billing emails tell creators to reply to the message"
+        );
+    }
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(3600));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -71,6 +76,7 @@ pub async fn run_once(state: &AppState) -> Result<usize, sqlx::Error> {
                     &creator.name,
                     &creator.plan_name,
                     creator.period_end,
+                    state.config.support_email.as_deref(),
                 )
             } else {
                 emails::payment_due(
@@ -79,6 +85,7 @@ pub async fn run_once(state: &AppState) -> Result<usize, sqlx::Error> {
                     &creator.plan_name,
                     creator.period_end,
                     GRACE_DAYS,
+                    state.config.support_email.as_deref(),
                 )
             };
             crate::outbox::enqueue_in(&mut tx, mail, chrono::Duration::days(14)).await?;
