@@ -1620,6 +1620,20 @@ export interface components {
             due_at?: string | null;
             pending_confirmation: boolean;
         };
+        DeliveryEstimate: {
+            /**
+             * Format: int64
+             * @description The same if every one had been the highest quality (720p). An upper bound on what the encoding allows, and
+             *     still not a CDN's figure: no cache, retry or abandoned-segment traffic is in it.
+             */
+            at_highest_quality_bytes: number;
+            /**
+             * Format: int64
+             * @description The month's viewer-seconds if every one had been the lowest quality (144p), at that rendition's configured
+             *     ceiling bitrate. Not what was sent: the player's choice of quality is not recorded.
+             */
+            at_lowest_quality_bytes: number;
+        };
         EmailRequest: {
             /** Format: email */
             email: string;
@@ -2326,9 +2340,11 @@ export interface components {
             width?: number | null;
         };
         WatchUsage: {
+            /** @description What those seconds could weigh, as two bounds. An estimate, not a measurement. */
+            delivery_estimate: components["schemas"]["DeliveryEstimate"];
             /**
              * Format: int64
-             * @description Where the month is heading at this pace; absent for a past month and for the first three days of this one.
+             * @description Where the month is heading at this pace; absent for a past month and until three days of this one have begun.
              */
             projected_seconds?: number | null;
             /**

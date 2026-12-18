@@ -4,6 +4,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{Datelike, Utc};
 use serde::Deserialize;
+use zeno_core::bitrate;
 
 use crate::auth::extractor::AuthUser;
 use crate::error::{ApiError, ErrorBody, FieldError};
@@ -11,7 +12,9 @@ use crate::plans::service as plans;
 use crate::quota;
 use crate::ratelimit::{self, policies};
 use crate::state::AppState;
-use crate::usage::dto::{UsageAlert, UsageDay, UsageEnvelope, UsageResponse, WatchUsage};
+use crate::usage::dto::{
+    DeliveryEstimate, UsageAlert, UsageDay, UsageEnvelope, UsageResponse, WatchUsage,
+};
 use crate::usage::report;
 
 /// Mounted under `/v1/me`.
@@ -86,6 +89,16 @@ pub(crate) async fn show(
             watch: WatchUsage {
                 total_seconds: month.watch_seconds,
                 projected_seconds: report::projection(month.watch_seconds, first, next, today),
+                delivery_estimate: DeliveryEstimate {
+                    at_lowest_quality_bytes: bitrate::bytes_at(
+                        month.watch_seconds,
+                        bitrate::LOWEST_RENDITION_KBPS,
+                    ),
+                    at_highest_quality_bytes: bitrate::bytes_at(
+                        month.watch_seconds,
+                        bitrate::HIGHEST_RENDITION_KBPS,
+                    ),
+                },
             },
             transcode_media_seconds: month.transcode_media_seconds,
             storage_bytes_latest: month.storage_bytes_latest,

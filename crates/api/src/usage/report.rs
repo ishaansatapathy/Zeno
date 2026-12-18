@@ -112,8 +112,8 @@ fn fold(rows: Vec<Row>) -> Month {
 }
 
 /// Where the month is heading at the pace so far, for the month that is still going: the total so far, spread over the
-/// days that have begun (today counts as a whole day, so early in a day this is low). Not given in the first three days:
-/// a few days say too little to stretch to thirty.
+/// days that have begun (today counts as a whole day, so early in a day this is low). Not given until three days have
+/// begun: one or two say too little to stretch to thirty.
 pub fn projection(total: i64, first: NaiveDate, next: NaiveDate, today: NaiveDate) -> Option<i64> {
     if today < first || today >= next {
         return None;

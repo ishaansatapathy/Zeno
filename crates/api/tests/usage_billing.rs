@@ -276,6 +276,9 @@ db_test! {
 
         let page = usage(&app, &asha, "").await;
         assert_eq!(page["watch"]["total_seconds"], 1040);
+        // What those seconds could weigh: 1040 s at 248 kbps and at 2928 kbps, as two bounds and nothing finer.
+        assert_eq!(page["watch"]["delivery_estimate"]["at_lowest_quality_bytes"], 1040 * 248 * 125);
+        assert_eq!(page["watch"]["delivery_estimate"]["at_highest_quality_bytes"], 1040 * 2928 * 125);
         let alerts = page["alerts"].as_array().unwrap();
         let find = |metric: &str| alerts.iter().find(|a| a["metric"] == metric).unwrap_or_else(|| panic!("no {metric} alert in {alerts:?}"));
         assert_eq!((find("storage_bytes")["level"].as_str(), find("storage_bytes")["percent"].as_i64()), (Some("warning"), Some(80)));

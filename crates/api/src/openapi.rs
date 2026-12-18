@@ -172,6 +172,7 @@ use crate::auth::cookies::ACCESS_COOKIE;
         crate::usage::dto::UsageEnvelope,
         crate::usage::dto::UsageResponse,
         crate::usage::dto::UsageDay,
+        crate::usage::dto::DeliveryEstimate,
         crate::usage::dto::WatchUsage,
         crate::usage::dto::UsageAlert,
         crate::admin::operations::PaymentRequest,

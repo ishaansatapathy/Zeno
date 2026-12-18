@@ -22,8 +22,13 @@ Things that are easy to read wrongly:
 
 - **Storage and video counts are a level, not a flow.** Add two days of `storage_bytes` and you get nonsense; take the
   latest, or the peak (the usage page gives both).
-- **Delivery is viewer-seconds, not bytes.** There is no bitrate estimate and no CDN reconciliation: a figure from the
-  CDN's own invoice will not match this one, and nothing here says what a viewer-second costs.
+- **Delivery is viewer-seconds, and bytes only as two bounds.** The usage page also says what the month's seconds could
+  weigh (`delivery_estimate`): `at_lowest_quality_bytes` if every second had been 144p, `at_highest_quality_bytes` if
+  every one had been 720p, each at that rendition's configured ceiling (248 and 2928 kbps, video plus audio). The player's
+  choice of quality is not recorded, so the real figure is somewhere between, and about 12 times apart. Neither is a CDN
+  figure: no cache misses, retries or abandoned segments are in it, so an invoice from the CDN will not match, and nothing
+  here says what a viewer-second costs. The two bitrates live in `zeno_core::bitrate`, and a test in the worker fails if
+  the encoder's ladder stops matching them.
 - **Days are UTC**, whatever the creator's timezone.
 - **Past days use today's status.** A video deleted since is not in a day it was kept on, and a job's "completed" is
   read as it is now.
@@ -44,8 +49,8 @@ write zeros over a real figure.
 Default is the current month. A malformed or unknown query is a 422.
 
 - `daily`: the four metrics per day; `watch.total_seconds`; `transcode_media_seconds` for the month.
-- `watch.projected_seconds`: where the month ends at this pace. Only for the current month, and only from the fourth
-  day, because three days say little. It is a straight-line extrapolation, nothing cleverer.
+- `watch.projected_seconds`: where the month ends at this pace. Only for the current month, and only once three days have
+  begun (from the 3rd), because one or two say too little. It is a straight-line extrapolation, nothing cleverer.
 - `as_of`: when the daily rows were last rebuilt. The figures lag by up to an hour.
 - `alerts`: `warning` from 80% and `limit` from 100% of the plan's limit, for `storage_bytes`, `videos` (both from what
   is kept **right now**, not from yesterday's row) and `watch_seconds` (the month so far, if the plan has
@@ -94,8 +99,11 @@ The stage is derived from `period_end` and the clock whenever the plan is read, 
 
 `billing::dunning` runs hourly. It sends each email once per creator, stage and period (`billing_notices` has a primary
 key on all three, so a rerun or a second instance cannot send twice), flips the stored status to `past_due`, and skips
-erased accounts. The emails go through the outbox like every other mail. They offer no support address, because none is
-configured: they say to reply to the message or contact the Zeno team. Set one before relying on this.
+erased accounts. The emails go through the outbox like every other mail.
+
+Set `SUPPORT_EMAIL` (one address, checked at start-up) and they say "To pay, write to <address>." Unset, they say to reply
+to the message or contact the Zeno team, which works only if whoever sends them reads the replies, and the job logs a
+warning at start-up. No address is invented or defaulted; set one before relying on this.
 
 A `canceled` subscription and an ended trial go to `starter` without a grace period.
 
@@ -107,5 +115,6 @@ A `canceled` subscription and an ended trial go to `starter` without a grace per
 - Refunds, proration, currencies other than INR.
 - A trial that starts by itself, and any creator-facing page: nothing in the web app calls `/v1/me/usage` or
   `/v1/me/plan`.
-- Stopping playback at `watch_seconds_monthly`, live-class hours, delivery bytes, CDN reconciliation.
+- Stopping playback at `watch_seconds_monthly`, live-class hours, measured delivery bytes, CDN reconciliation (the
+  estimate above is only a bracket).
 - Prices. `plans.price_paise_monthly` is still empty on every row; `amount_paise` is whatever staff were paid.

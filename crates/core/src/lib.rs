@@ -1,5 +1,6 @@
 //! Shared types, configuration and database access used by every Zeno service.
 
+pub mod bitrate;
 pub mod config;
 pub mod db;
 pub mod delivery;

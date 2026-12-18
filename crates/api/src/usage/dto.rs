@@ -14,11 +14,23 @@ pub struct UsageDay {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+pub struct DeliveryEstimate {
+    /// The month's viewer-seconds if every one had been the lowest quality (144p), at that rendition's configured
+    /// ceiling bitrate. Not what was sent: the player's choice of quality is not recorded.
+    pub at_lowest_quality_bytes: i64,
+    /// The same if every one had been the highest quality (720p). An upper bound on what the encoding allows, and
+    /// still not a CDN's figure: no cache, retry or abandoned-segment traffic is in it.
+    pub at_highest_quality_bytes: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct WatchUsage {
     /// Viewer-seconds on the creator's videos this month, from the days counted so far.
     pub total_seconds: i64,
-    /// Where the month is heading at this pace; absent for a past month and for the first three days of this one.
+    /// Where the month is heading at this pace; absent for a past month and until three days of this one have begun.
     pub projected_seconds: Option<i64>,
+    /// What those seconds could weigh, as two bounds. An estimate, not a measurement.
+    pub delivery_estimate: DeliveryEstimate,
 }
 
 #[derive(Debug, Serialize, ToSchema)]

@@ -10133,6 +10133,25 @@
           }
         }
       },
+      "DeliveryEstimate": {
+        "type": "object",
+        "required": [
+          "at_lowest_quality_bytes",
+          "at_highest_quality_bytes"
+        ],
+        "properties": {
+          "at_highest_quality_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The same if every one had been the highest quality (720p). An upper bound on what the encoding allows, and\nstill not a CDN's figure: no cache, retry or abandoned-segment traffic is in it."
+          },
+          "at_lowest_quality_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The month's viewer-seconds if every one had been the lowest quality (144p), at that rendition's configured\nceiling bitrate. Not what was sent: the player's choice of quality is not recorded."
+          }
+        }
+      },
       "EmailRequest": {
         "type": "object",
         "required": [
@@ -12124,16 +12143,21 @@
       "WatchUsage": {
         "type": "object",
         "required": [
-          "total_seconds"
+          "total_seconds",
+          "delivery_estimate"
         ],
         "properties": {
+          "delivery_estimate": {
+            "$ref": "#/components/schemas/DeliveryEstimate",
+            "description": "What those seconds could weigh, as two bounds. An estimate, not a measurement."
+          },
           "projected_seconds": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "Where the month is heading at this pace; absent for a past month and for the first three days of this one."
+            "description": "Where the month is heading at this pace; absent for a past month and until three days of this one have begun."
           },
           "total_seconds": {
             "type": "integer",

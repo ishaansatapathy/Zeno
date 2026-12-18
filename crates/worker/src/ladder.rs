@@ -135,6 +135,20 @@ mod tests {
     }
 
     #[test]
+    fn the_bitrates_other_services_reason_with_are_the_ladders_own() {
+        let rungs = choose(1080);
+        let ceiling = |r: &Rung| r.maxrate_kbps + r.audio_kbps;
+        assert_eq!(
+            ceiling(rungs.first().unwrap()),
+            zeno_core::bitrate::LOWEST_RENDITION_KBPS
+        );
+        assert_eq!(
+            ceiling(rungs.last().unwrap()),
+            zeno_core::bitrate::HIGHEST_RENDITION_KBPS
+        );
+    }
+
+    #[test]
     fn widths_follow_the_display_aspect_ratio_and_stay_even() {
         assert_eq!(display_width(720, 16.0 / 9.0), 1280);
         assert_eq!(display_width(144, 16.0 / 9.0), 256);
