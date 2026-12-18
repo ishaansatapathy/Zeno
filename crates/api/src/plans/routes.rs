@@ -5,6 +5,7 @@ use axum::{Json, Router};
 use crate::auth::extractor::AuthUser;
 use crate::error::{ApiError, ErrorBody};
 use crate::plans::dto::{PlanEnvelope, PlanLimits, PlanResponse, PlanUsage};
+use crate::plans::repo::GRACE_DAYS;
 use crate::plans::service;
 use crate::quota;
 use crate::ratelimit::{self, policies};
@@ -40,6 +41,13 @@ pub(crate) async fn show(
     ratelimit::enforce_user(&state, &policies::STORAGE_READ, user.id).await?;
     let plan = service::current(&state.db, user.id).await?;
     let storage = quota::service::usage(&state, user.id).await?;
+    // Only a paid period has a grace after it; a trial that ends is simply over.
+    let restricts_at = match (plan.stage.as_deref(), plan.ends_at) {
+        (Some("current" | "grace" | "restricted"), Some(ends)) => {
+            Some(ends + chrono::Duration::days(i64::from(GRACE_DAYS)))
+        }
+        _ => None,
+    };
     Ok(Json(PlanEnvelope {
         plan: PlanResponse {
             id: plan.id,
@@ -47,6 +55,7 @@ pub(crate) async fn show(
             status: plan.status,
             ends_at: plan.ends_at,
             stage: plan.stage,
+            restricts_at,
             limits: PlanLimits {
                 storage_bytes: storage.quota_bytes,
                 videos: plan.limits.videos,

@@ -1909,6 +1909,12 @@ export interface components {
             limits: components["schemas"]["PlanLimits"];
             name: string;
             /**
+             * Format: date-time
+             * @description When a paid period that has ended starts to restrict (`ends_at` plus the grace period). Absent on a trial, on
+             *     `starter` and for a pilot with no end date.
+             */
+            restricts_at?: string | null;
+            /**
              * @description `trial`, `current`, `grace` (the paid period has ended; nothing is lost while the creator pays) or `restricted`
              *     (nothing new can be added until they do). Absent on `starter` by default.
              */

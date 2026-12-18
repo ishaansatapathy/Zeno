@@ -375,6 +375,9 @@ db_test! {
         let shown = app.get("/v1/me/plan").jar(&asha).send().await.body["plan"].clone();
         assert_eq!(shown["stage"], "grace");
         assert_eq!(shown["limits"]["videos"], 10);
+        // The page can say when it stops being free of consequence, without knowing how long the grace is.
+        let parse = |v: &Value| chrono::DateTime::parse_from_rfc3339(v.as_str().unwrap()).unwrap();
+        assert_eq!(parse(&shown["restricts_at"]) - parse(&shown["ends_at"]), Duration::days(7));
         assert_eq!(upload(&app, &asha, MIB).await.status, StatusCode::CREATED);
 
         // Ended 8 days ago, past the 7 of grace: nothing new, in any of the three places a limit applies.
@@ -405,6 +408,7 @@ db_test! {
         sqlx::query("update creator_subscriptions set status = 'canceled' where user_id = $1").bind(owner).execute(&pool).await.unwrap();
         let shown = app.get("/v1/me/plan").jar(&asha).send().await.body["plan"].clone();
         assert_eq!((shown["id"].as_str(), shown["stage"].clone()), (Some("starter"), Value::Null));
+        assert_eq!(shown["restricts_at"], Value::Null);
     }
 }
 

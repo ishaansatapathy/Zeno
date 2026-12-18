@@ -33,6 +33,9 @@ pub struct PlanResponse {
     /// `trial`, `current`, `grace` (the paid period has ended; nothing is lost while the creator pays) or `restricted`
     /// (nothing new can be added until they do). Absent on `starter` by default.
     pub stage: Option<String>,
+    /// When a paid period that has ended starts to restrict (`ends_at` plus the grace period). Absent on a trial, on
+    /// `starter` and for a pilot with no end date.
+    pub restricts_at: Option<DateTime<Utc>>,
     pub limits: PlanLimits,
     pub usage: PlanUsage,
 }

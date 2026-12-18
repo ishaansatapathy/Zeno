@@ -10956,6 +10956,14 @@
           "name": {
             "type": "string"
           },
+          "restricts_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a paid period that has ended starts to restrict (`ends_at` plus the grace period). Absent on a trial, on\n`starter` and for a pilot with no end date."
+          },
           "stage": {
             "type": [
               "string",
