@@ -97,6 +97,7 @@ const ROUTERS: &[(&str, &[(&str, &str)])] = &[
     ),
     ("crates/api/src/quota/routes.rs", &[("me_router", "/v1/me")]),
     ("crates/api/src/plans/routes.rs", &[("me_router", "/v1/me")]),
+    ("crates/api/src/usage/routes.rs", &[("me_router", "/v1/me")]),
     (
         "crates/api/src/privacy/routes.rs",
         &[("me_router", "/v1/me")],

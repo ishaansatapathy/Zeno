@@ -94,7 +94,7 @@ db_test! {
         assert_eq!(shown["id"], "starter");
         assert_eq!(shown["status"], Value::Null);
         // Starter says nothing, so the service's own numbers apply, as before plans existed.
-        assert_eq!(shown["limits"], json!({"storage_bytes": 100 * MIB, "videos": null, "workspace_people": 50}));
+        assert_eq!(shown["limits"], json!({"storage_bytes": 100 * MIB, "videos": null, "workspace_people": 50, "watch_seconds_monthly": null}));
         assert_eq!(shown["usage"], json!({"storage_bytes": 0, "videos": 0}));
         for _ in 0..5 {
             assert_eq!(upload(&app, &asha, MIB).await.status, StatusCode::CREATED);
@@ -159,14 +159,16 @@ db_test! {
     async fn a_trial_a_late_payment_a_cancellation_and_a_period_that_ended_each_count_as_they_should(pool: PgPool) {
         let app = app_with_tweaked_config(pool.clone(), |config| config.default_storage_quota_bytes = 1000 * MIB);
         let asha = signup_creator(&app, "asha@plans.in").await;
-        let cases: [(&str, &str, &str); 7] = [
+        let cases: [(&str, &str, &str); 8] = [
             // status, ends from now, the plan that counts
             ("trial", "10 days", "gold"),
             ("trial", "-1 minute", "starter"),
             ("active", "10 days", "gold"),
-            ("active", "-1 minute", "starter"),
+            // A paid period that has ended is not a lapsed plan: it is a grace period (and then a restriction, see billing.rs).
+            ("active", "-1 minute", "gold"),
             ("active", "", "gold"),
             ("past_due", "3 days", "gold"),
+            ("past_due", "-3 days", "gold"),
             ("canceled", "10 days", "starter"),
         ];
         for (status, ends, expect) in cases {
