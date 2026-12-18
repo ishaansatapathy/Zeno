@@ -12,9 +12,20 @@ pub struct Limits {
     pub storage_bytes: Option<i64>,
     pub videos: Option<i64>,
     pub workspace_people: Option<i64>,
+    /// Viewer-seconds a month. Reported against (alerts), never enforced.
+    pub watch_seconds_monthly: Option<i64>,
 }
 
 impl Limits {
+    /// A creator who is overdue past the grace period can add nothing new: no upload, no video, no invitation.
+    /// Everything they already have, and everything their viewers do, carries on.
+    pub const RESTRICTED: Limits = Limits {
+        storage_bytes: Some(0),
+        videos: Some(0),
+        workspace_people: Some(0),
+        watch_seconds_monthly: None,
+    };
+
     /// Reads the plan's JSON. The database refuses a plan with a negative or fractional limit (migration 0047), so a
     /// value that is not a whole number at least zero can only be an absent one, and means "not said".
     pub fn from_json(value: &Value) -> Self {
@@ -23,6 +34,7 @@ impl Limits {
             storage_bytes: get("storage_bytes"),
             videos: get("videos"),
             workspace_people: get("workspace_people"),
+            watch_seconds_monthly: get("watch_seconds_monthly"),
         }
     }
 }
@@ -34,16 +46,24 @@ pub struct Plan {
     pub limits: Limits,
     pub status: Option<String>,
     pub ends_at: Option<DateTime<Utc>>,
+    /// See `PlanRow::stage`.
+    pub stage: Option<String>,
 }
 
 impl From<PlanRow> for Plan {
     fn from(row: PlanRow) -> Self {
+        let limits = if row.stage.as_deref() == Some("restricted") {
+            Limits::RESTRICTED
+        } else {
+            Limits::from_json(&row.limits)
+        };
         Self {
-            limits: Limits::from_json(&row.limits),
+            limits,
             id: row.id,
             name: row.name,
             status: row.status,
             ends_at: row.ends_at,
+            stage: row.stage,
         }
     }
 }
@@ -58,6 +78,7 @@ impl Plan {
             limits: Limits::default(),
             status: None,
             ends_at: None,
+            stage: None,
         }
     }
 }
@@ -94,6 +115,35 @@ mod tests {
             "zero is a limit, not an absence"
         );
         assert_eq!(limits.workspace_people, None);
+    }
+
+    #[test]
+    fn a_creator_past_the_grace_period_can_add_nothing_and_nobody_else_is_touched() {
+        let row = |stage: &str| PlanRow {
+            id: "pro".into(),
+            name: "Pro".into(),
+            limits: json!({"videos": 50, "storage_bytes": 1000}),
+            status: Some("active".into()),
+            ends_at: None,
+            stage: Some(stage.into()),
+        };
+        for stage in ["trial", "current", "grace"] {
+            assert_eq!(
+                Plan::from(row(stage)).limits.videos,
+                Some(50),
+                "{stage} keeps the plan's own limits"
+            );
+        }
+        let restricted = Plan::from(row("restricted")).limits;
+        assert_eq!(restricted, Limits::RESTRICTED);
+        assert_eq!(
+            (
+                restricted.videos,
+                restricted.storage_bytes,
+                restricted.workspace_people
+            ),
+            (Some(0), Some(0), Some(0))
+        );
     }
 
     #[test]

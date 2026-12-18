@@ -46,10 +46,12 @@ pub(crate) async fn show(
             name: plan.name,
             status: plan.status,
             ends_at: plan.ends_at,
+            stage: plan.stage,
             limits: PlanLimits {
                 storage_bytes: storage.quota_bytes,
                 videos: plan.limits.videos,
                 workspace_people: plan.limits.workspace_people.unwrap_or(MAX_PEOPLE),
+                watch_seconds_monthly: plan.limits.watch_seconds_monthly,
             },
             usage: PlanUsage {
                 storage_bytes: storage.used_bytes,

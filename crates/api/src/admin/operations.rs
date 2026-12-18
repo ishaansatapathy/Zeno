@@ -201,6 +201,54 @@ pub(super) async fn payload(
     Ok(ConsolePayload { payload })
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PaymentRequest {
+    /// The plan the payment is for; it must be one that can be assigned.
+    pub plan_id: String,
+    /// What was received, in paise (0 records a waived period).
+    pub amount_paise: i64,
+    /// The receipt or transfer reference. The same one is accepted once per creator.
+    pub reference: String,
+    /// The end of the period the payment covers: in the future, at most 400 days ahead.
+    pub paid_through: DateTime<Utc>,
+    pub reason: String,
+}
+
+/// Records a payment from a creator and makes them active on the plan until `paid_through`. One transaction with the
+/// audit record.
+pub(super) async fn record_payment(
+    db: &PgPool,
+    actor: Uuid,
+    creator: Uuid,
+    body: PaymentRequest,
+) -> Result<(), ApiError> {
+    let note = reason(&body.reason)?;
+    let mut tx = db.begin().await?;
+    crate::billing::payments::record(
+        &mut tx,
+        &crate::billing::payments::Payment {
+            user_id: creator,
+            plan_id: &body.plan_id,
+            amount_paise: body.amount_paise,
+            reference: &body.reference,
+            paid_through: body.paid_through,
+            recorded_by: actor,
+        },
+    )
+    .await?;
+    audit(
+        &mut tx,
+        actor,
+        "billing.payment_recorded",
+        &format!("{creator}/{}", body.reference),
+        note,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 pub(super) async fn take_down(
     db: &PgPool,
     actor: Uuid,

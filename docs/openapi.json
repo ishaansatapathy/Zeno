@@ -313,6 +313,155 @@
         ]
       }
     },
+    "/v1/admin/creators/{id}/payments": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "record_payment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Payment recorded; the creator is active on the plan until the date it covers"
+          },
+          "400": {
+            "description": "`invalid_request`: the body is not valid JSON for this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`payment_already_recorded`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type`: send `Content-Type: application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/admin/flags/{key}": {
       "patch": {
         "tags": [
@@ -4550,6 +4699,94 @@
           },
           "401": {
             "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until the budget is available again."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/me/usage": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "What the signed-in creator used in a month: watched time, what they keep, encoding, by day, with a projection for the\nmonth still going and an alert for each limit at 80% or more.",
+        "description": "The figures by day are rebuilt every hour from the raw records (`as_of` says when), so today's are partial. Days and\nmonths are UTC. Watching is counted on the day a viewing began.",
+        "operationId": "usage_show",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`; this month when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month's usage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed`: not a month.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10593,6 +10830,40 @@
           "webhook"
         ]
       },
+      "PaymentRequest": {
+        "type": "object",
+        "required": [
+          "plan_id",
+          "amount_paise",
+          "reference",
+          "paid_through",
+          "reason"
+        ],
+        "properties": {
+          "amount_paise": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was received, in paise (0 records a waived period)."
+          },
+          "paid_through": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The end of the period the payment covers: in the future, at most 400 days ahead."
+          },
+          "plan_id": {
+            "type": "string",
+            "description": "The plan the payment is for; it must be one that can be assigned."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "description": "The receipt or transfer reference. The same one is accepted once per creator."
+          }
+        },
+        "additionalProperties": false
+      },
       "PlanEnvelope": {
         "type": "object",
         "required": [
@@ -10623,6 +10894,14 @@
             ],
             "format": "int64",
             "description": "How many videos they may have at once. Absent when the plan sets no cap."
+          },
+          "watch_seconds_monthly": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Viewer-seconds a month the plan includes, if it says. Reported against; never stops anyone watching."
           },
           "workspace_people": {
             "type": "integer",
@@ -10657,6 +10936,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`trial`, `current`, `grace` (the paid period has ended; nothing is lost while the creator pays) or `restricted`\n(nothing new can be added until they do). Absent on `starter` by default."
           },
           "status": {
             "type": [
@@ -11566,6 +11852,142 @@
           }
         }
       },
+      "UsageAlert": {
+        "type": "object",
+        "required": [
+          "metric",
+          "level",
+          "used",
+          "limit",
+          "percent"
+        ],
+        "properties": {
+          "level": {
+            "type": "string",
+            "description": "`warning` from 80% of the limit, `limit` from 100%."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "metric": {
+            "type": "string",
+            "description": "`storage_bytes`, `videos` or `watch_seconds`."
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UsageDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "watch_seconds",
+          "storage_bytes",
+          "videos",
+          "transcode_media_seconds"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "A UTC day."
+          },
+          "storage_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transcode_media_seconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "videos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "watch_seconds": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UsageEnvelope": {
+        "type": "object",
+        "required": [
+          "usage"
+        ],
+        "properties": {
+          "usage": {
+            "$ref": "#/components/schemas/UsageResponse"
+          }
+        }
+      },
+      "UsageResponse": {
+        "type": "object",
+        "required": [
+          "month",
+          "watch",
+          "transcode_media_seconds",
+          "storage_bytes_latest",
+          "storage_bytes_peak",
+          "videos_latest",
+          "daily",
+          "alerts"
+        ],
+        "properties": {
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageAlert"
+            },
+            "description": "Limits that are at 80% or more, from what is kept right now (not from the daily figures) and from the month's\nwatched time against the plan's, if it has one. Nothing here stops anyone watching."
+          },
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the numbers by day were last worked out (they are rebuilt every hour), if they have been."
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            }
+          },
+          "month": {
+            "type": "string",
+            "description": "`YYYY-MM`, a UTC month."
+          },
+          "storage_bytes_latest": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was kept at the end of the latest day with a figure, and the most it was this month."
+          },
+          "storage_bytes_peak": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transcode_media_seconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "videos_latest": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "watch": {
+            "$ref": "#/components/schemas/WatchUsage"
+          }
+        }
+      },
       "UserEnvelope": {
         "type": "object",
         "required": [
@@ -11696,6 +12118,27 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "WatchUsage": {
+        "type": "object",
+        "required": [
+          "total_seconds"
+        ],
+        "properties": {
+          "projected_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Where the month is heading at this pace; absent for a past month and for the first three days of this one."
+          },
+          "total_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Viewer-seconds on the creator's videos this month, from the days counted so far."
           }
         }
       },

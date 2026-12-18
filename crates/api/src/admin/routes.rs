@@ -21,7 +21,7 @@ use super::accounts::{
 };
 use super::operations::{
     self, ConsoleOrderDetail, ConsolePage, ConsolePayload, ConsoleSection, FlagRequest,
-    PayloadRequest,
+    PayloadRequest, PaymentRequest,
 };
 
 pub fn router() -> Router<AppState> {
@@ -35,6 +35,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/admin/orders/:id", get(order))
         .route("/v1/admin/orders/:id/payload", post(raw_payload))
         .route("/v1/admin/videos/:id/takedown", post(take_down))
+        .route("/v1/admin/creators/:id/payments", post(record_payment))
         .route("/v1/admin/jobs/:id/retry", post(retry))
         .route("/v1/admin/flags/:key", patch(flag))
         .layer(middleware::map_response(private))
@@ -228,6 +229,23 @@ pub(crate) async fn take_down(
 ) -> Result<StatusCode, ApiError> {
     staff(&s, &u, true, true).await?;
     operations::take_down(&s.db, u.id, uuid(&id)?, &body.reason).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(post,path="/v1/admin/creators/{id}/payments",tag="admin",security(("session"=[])),
+    params(("id"=Uuid,Path)),request_body=PaymentRequest,
+    responses((status=204,description="Payment recorded; the creator is active on the plan until the date it covers"),
+              (status=401,body=ErrorBody),(status=403,body=ErrorBody),(status=404,body=ErrorBody),
+              (status=409,description="`payment_already_recorded`",body=ErrorBody),(status=422,body=ErrorBody),
+              (status=429,body=ErrorBody),(status=503,body=ErrorBody)))]
+pub(crate) async fn record_payment(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<PaymentRequest>,
+) -> Result<StatusCode, ApiError> {
+    staff(&s, &u, true, true).await?;
+    operations::record_payment(&s.db, u.id, uuid(&id)?, body).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

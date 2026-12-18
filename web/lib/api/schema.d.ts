@@ -50,6 +50,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/creators/{id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["record_payment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/flags/{key}": {
         parameters: {
             query?: never;
@@ -696,6 +712,28 @@ export interface paths {
          *     not fit it is refused with `413 storage_quota_exceeded`.
          */
         get: operations["storage_show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in creator used in a month: watched time, what they keep, encoding, by day, with a projection for the
+         *     month still going and an alert for each limit at 80% or more.
+         * @description The figures by day are rebuilt every hour from the raw records (`as_of` says when), so today's are partial. Days and
+         *     months are UTC. Watching is counted on the day a viewing began.
+         */
+        get: operations["usage_show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1803,6 +1841,23 @@ export interface components {
         };
         /** @enum {string} */
         PayloadSource: "payment" | "webhook";
+        PaymentRequest: {
+            /**
+             * Format: int64
+             * @description What was received, in paise (0 records a waived period).
+             */
+            amount_paise: number;
+            /**
+             * Format: date-time
+             * @description The end of the period the payment covers: in the future, at most 400 days ahead.
+             */
+            paid_through: string;
+            /** @description The plan the payment is for; it must be one that can be assigned. */
+            plan_id: string;
+            reason: string;
+            /** @description The receipt or transfer reference. The same one is accepted once per creator. */
+            reference: string;
+        };
         PlanEnvelope: {
             plan: components["schemas"]["PlanResponse"];
         };
@@ -1820,6 +1875,11 @@ export interface components {
             videos?: number | null;
             /**
              * Format: int64
+             * @description Viewer-seconds a month the plan includes, if it says. Reported against; never stops anyone watching.
+             */
+            watch_seconds_monthly?: number | null;
+            /**
+             * Format: int64
              * @description People a workspace they started may hold, counting open invitations.
              */
             workspace_people: number;
@@ -1834,6 +1894,11 @@ export interface components {
             id: string;
             limits: components["schemas"]["PlanLimits"];
             name: string;
+            /**
+             * @description `trial`, `current`, `grace` (the paid period has ended; nothing is lost while the creator pays) or `restricted`
+             *     (nothing new can be added until they do). Absent on `starter` by default.
+             */
+            stage?: string | null;
             /** @description `trial`, `active` or `past_due` when a subscription counts; absent when the creator is on `starter` by default. */
             status?: string | null;
             usage: components["schemas"]["PlanUsage"];
@@ -2167,6 +2232,63 @@ export interface components {
             /** @description Parts storage already holds in full, so a resuming client can skip them. */
             uploaded: number[];
         };
+        UsageAlert: {
+            /** @description `warning` from 80% of the limit, `limit` from 100%. */
+            level: string;
+            /** Format: int64 */
+            limit: number;
+            /** @description `storage_bytes`, `videos` or `watch_seconds`. */
+            metric: string;
+            /** Format: int64 */
+            percent: number;
+            /** Format: int64 */
+            used: number;
+        };
+        UsageDay: {
+            /**
+             * Format: date
+             * @description A UTC day.
+             */
+            day: string;
+            /** Format: int64 */
+            storage_bytes: number;
+            /** Format: int64 */
+            transcode_media_seconds: number;
+            /** Format: int64 */
+            videos: number;
+            /** Format: int64 */
+            watch_seconds: number;
+        };
+        UsageEnvelope: {
+            usage: components["schemas"]["UsageResponse"];
+        };
+        UsageResponse: {
+            /**
+             * @description Limits that are at 80% or more, from what is kept right now (not from the daily figures) and from the month's
+             *     watched time against the plan's, if it has one. Nothing here stops anyone watching.
+             */
+            alerts: components["schemas"]["UsageAlert"][];
+            /**
+             * Format: date-time
+             * @description When the numbers by day were last worked out (they are rebuilt every hour), if they have been.
+             */
+            as_of?: string | null;
+            daily: components["schemas"]["UsageDay"][];
+            /** @description `YYYY-MM`, a UTC month. */
+            month: string;
+            /**
+             * Format: int64
+             * @description What was kept at the end of the latest day with a figure, and the most it was this month.
+             */
+            storage_bytes_latest: number;
+            /** Format: int64 */
+            storage_bytes_peak: number;
+            /** Format: int64 */
+            transcode_media_seconds: number;
+            /** Format: int64 */
+            videos_latest: number;
+            watch: components["schemas"]["WatchUsage"];
+        };
         UserEnvelope: {
             user: components["schemas"]["UserResponse"];
         };
@@ -2202,6 +2324,18 @@ export interface components {
             title: string;
             /** Format: int32 */
             width?: number | null;
+        };
+        WatchUsage: {
+            /**
+             * Format: int64
+             * @description Where the month is heading at this pace; absent for a past month and for the first three days of this one.
+             */
+            projected_seconds?: number | null;
+            /**
+             * Format: int64
+             * @description Viewer-seconds on the creator's videos this month, from the days counted so far.
+             */
+            total_seconds: number;
         };
         WatermarkResponse: {
             /** @description Short code for this viewing, also in the text. Quote it to support. */
@@ -2465,6 +2599,123 @@ export interface operations {
                 };
             };
             /** @description Rate limiting unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    record_payment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Payment recorded; the creator is active on the plan until the date it covers */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `invalid_request`: the body is not valid JSON for this route. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payment_already_recorded` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payload_too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `unsupported_media_type`: send `Content-Type: application/json`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5696,6 +5947,67 @@ export interface operations {
             };
             /** @description `unauthenticated` */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `too_many_requests` */
+            429: {
+                headers: {
+                    /** @description Seconds until the budget is available again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    usage_show: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`; this month when absent. */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month's usage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageEnvelope"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `validation_failed`: not a month. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

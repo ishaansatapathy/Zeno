@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod analytics;
 pub mod auth;
+pub mod billing;
 pub mod catalog;
 pub mod comments;
 pub mod config;
@@ -39,6 +40,7 @@ pub mod secret;
 pub mod security;
 pub mod shares;
 pub mod state;
+pub mod usage;
 pub mod videos;
 pub mod views;
 pub mod webhooks;
@@ -110,6 +112,7 @@ pub fn build_app(state: AppState) -> Router {
                 .merge(progress::routes::me_router())
                 .merge(quota::routes::me_router())
                 .merge(plans::routes::me_router())
+                .merge(usage::routes::me_router())
                 .merge(privacy::routes::me_router()),
         )
         .nest("/v1/lessons", courses::lessons::routes::item_router())

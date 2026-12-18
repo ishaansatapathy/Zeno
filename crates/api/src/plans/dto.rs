@@ -11,6 +11,8 @@ pub struct PlanLimits {
     pub videos: Option<i64>,
     /// People a workspace they started may hold, counting open invitations.
     pub workspace_people: i64,
+    /// Viewer-seconds a month the plan includes, if it says. Reported against; never stops anyone watching.
+    pub watch_seconds_monthly: Option<i64>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -28,6 +30,9 @@ pub struct PlanResponse {
     pub status: Option<String>,
     /// When the trial or the paid period ends, if it does.
     pub ends_at: Option<DateTime<Utc>>,
+    /// `trial`, `current`, `grace` (the paid period has ended; nothing is lost while the creator pays) or `restricted`
+    /// (nothing new can be added until they do). Absent on `starter` by default.
+    pub stage: Option<String>,
     pub limits: PlanLimits,
     pub usage: PlanUsage,
 }

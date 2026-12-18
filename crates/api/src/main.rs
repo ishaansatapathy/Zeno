@@ -153,6 +153,8 @@ async fn main() -> anyhow::Result<()> {
     zeno_api::privacy::erasure::spawn_periodic(state.clone());
     zeno_api::ledger::integrity::spawn_daily(state.clone());
     zeno_api::analytics::refresh::spawn_periodic(state.db.clone());
+    zeno_api::usage::rollup::spawn_periodic(state.db.clone());
+    zeno_api::billing::dunning::spawn_periodic(state.clone());
     zeno_api::reconcile::spawn_periodic(
         state.clone(),
         std::time::Duration::from_secs(state.config.reconcile_interval_secs),
