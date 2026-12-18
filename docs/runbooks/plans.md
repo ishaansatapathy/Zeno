@@ -10,6 +10,7 @@ what is and is not enforced. The tables are in migration 0047.
 | `storage_bytes` | when an upload or a recording starts, and as each part of a recording arrives | `413 storage_quota_exceeded` |
 | `videos` | when an upload or a recording starts, under the same lock as the bytes | `403 video_limit_reached` (names the plan and the number) |
 | `workspace_people` | when a workspace invites someone and when an invitation is accepted | `409 workspace_full` |
+| `watch_seconds_monthly` | nowhere: it is reported on the usage page, with alerts at 80% and 100%, and never enforced | an alert on `GET /v1/me/usage` |
 
 A key a plan does not mention is not limited by the plan: storage falls back to `DEFAULT_STORAGE_QUOTA_BYTES`, videos
 are uncapped, and a workspace holds up to 50 people. That is what `starter` says (nothing), so putting plans in changed
@@ -24,17 +25,28 @@ time yet, see below).
 
 ## Which plan a creator is on
 
-`GET /v1/me/plan` says. A creator is on `starter` unless a row in `creator_subscriptions` counts:
+`GET /v1/me/plan` says, and its `stage` says how far the creator's period has run. A creator is on `starter` unless a
+row in `creator_subscriptions` counts:
 
 | Status | Counts while |
 |---|---|
-| `trial` | `trial_ends_at` is in the future (no card needed) |
-| `active` | `period_end` is in the future, or empty (no end: a pilot or staff account) |
-| `past_due` | the same as `active`: a late payment is not a reason to cut a creator off |
-| `canceled` | never |
+| `trial` | `trial_ends_at` is in the future (no card needed); after that, `starter` at once |
+| `active` | always, but the `stage` below applies once `period_end` has passed (no `period_end`: a pilot or staff account, always `current`) |
+| `past_due` | the same as `active` |
+| `canceled` | never: `starter` |
 
-When one stops counting the creator is back on `starter` at once, with nothing lost. A workspace's size follows the plan
-of the person who first owned it (earliest `joined_at`).
+For `active` and `past_due` the stage comes from `period_end` against the clock, worked out when it is read (so it does
+not depend on any job running on time):
+
+| `stage` | When | What the creator can do |
+|---|---|---|
+| `current` | the period has not ended | everything the plan allows |
+| `grace` | up to 7 days after `period_end` (`GRACE_DAYS`) | the same: the plan keeps working while a payment is chased |
+| `restricted` | more than 7 days after | nothing new: storage, videos and workspace people are all 0 |
+
+Restricted stops **adding** only, as for any limit: nothing is deleted or hidden, viewers keep playing, and recording a
+payment (see `billing.md`) puts the creator back to `current` straight away. A workspace's size follows the plan of the
+person who first owned it (earliest `joined_at`).
 
 ## Putting a creator on a plan (until there is a screen for it)
 
@@ -55,8 +67,9 @@ Plans are read on every upload start, so a change applies at once; there is no c
 - **Prices.** `price_paise_monthly` is empty on every plan, and there are no `pro` or `institute` rows. They need the
   cost model first: Day 49 measured search, sign-in and webhooks, not playback, which is the main cost. Numbers invented
   today would end up in a migration and on a page.
-- **Delivery and live limits** (viewer-hours, live hours, concurrent classes). Delivery needs the metering of Day 52 to
-  count anything, and the live service is a stub.
+- **Enforcing delivery** (viewer-hours) and **live limits** (live hours, concurrent classes). Watch time is metered now
+  (`billing.md`) and reported against `watch_seconds_monthly`, but nothing stops playback at the limit; the live service
+  is a stub.
 - **A trial that starts by itself** at sign-up, an admin screen to change plans, proration, and any page that shows the
   plan to the creator (`GET /v1/me/plan` exists; nothing in the web app calls it).
 - **Feature flags** (analytics, coupons, live, custom domain): `limits` accepts extra keys (the database allows them),
