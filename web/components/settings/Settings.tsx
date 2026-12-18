@@ -10,6 +10,7 @@ import { checkName, checkNewPassword } from "@/components/auth/validate";
 import { api, type Schemas } from "@/lib/api/client";
 import { formatBytes, percentUsed } from "@/lib/bytes";
 import { useSession } from "@/lib/session";
+import { Plan, Usage } from "./PlanUsage";
 import { PrivacySettings } from "./PrivacySettings";
 
 /** One box on the page: a heading, what it is for, and the thing itself. */
@@ -220,6 +221,12 @@ export function Settings() {
       <div className="mt-12 space-y-6">
         <Panel id="storage-heading" title="Storage" intro="What you have uploaded and still have, counted at the size you sent it. Deleting a recording gives its room back.">
           <Storage />
+        </Panel>
+        <Panel id="plan-heading" title="Plan" intro="What you may keep and do. Reaching a limit stops new uploads and invitations; it never removes or hides anything you have.">
+          <Plan />
+        </Panel>
+        <Panel id="usage-heading" title="Usage" intro="What your viewers watched and what you kept, by month.">
+          <Usage />
         </Panel>
         <Panel id="name-heading" title="Name" intro="What people see next to your comments.">
           <NameForm />

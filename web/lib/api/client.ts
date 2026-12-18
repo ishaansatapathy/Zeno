@@ -172,6 +172,10 @@ export function createApi(options: ClientOptions = {}) {
     },
     account: {
       storage: () => call(() => client.GET("/v1/me/storage")),
+      /** The plan, what it allows, and how far the period has run. */
+      plan: () => call(() => client.GET("/v1/me/plan")),
+      /** One UTC month of use (`YYYY-MM`); this month when absent. */
+      usage: (month?: string) => call(() => client.GET("/v1/me/usage", { params: { query: month ? { month } : {} } })),
     },
     /** Teams: who is in one, what each may do, and the invitations that bring people in. */
     admin: {

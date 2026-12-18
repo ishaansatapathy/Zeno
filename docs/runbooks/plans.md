@@ -70,7 +70,7 @@ Plans are read on every upload start, so a change applies at once; there is no c
 - **Enforcing delivery** (viewer-hours) and **live limits** (live hours, concurrent classes). Watch time is metered now
   (`billing.md`) and reported against `watch_seconds_monthly`, but nothing stops playback at the limit; the live service
   is a stub.
-- **A trial that starts by itself** at sign-up, an admin screen to change plans, proration, and any page that shows the
-  plan to the creator (`GET /v1/me/plan` exists; nothing in the web app calls it).
+- **A trial that starts by itself** at sign-up, an admin screen to change plans, proration, and a way to pay or change
+  plan from the page. Settings does show the plan and its stage (see `billing.md`).
 - **Feature flags** (analytics, coupons, live, custom domain): `limits` accepts extra keys (the database allows them),
   and nothing reads them.

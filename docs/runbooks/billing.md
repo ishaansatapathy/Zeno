@@ -59,6 +59,14 @@ Default is the current month. A malformed or unknown query is a 422.
 An alert is information. At 100% of storage or videos the next upload is refused (see `plans.md`); at 100% of watch
 time **nothing happens**.
 
+## Where a creator sees it
+
+Settings has a **Plan** panel (name, limits, paid-until date, and a notice in the grace and restricted stages that says
+nothing is removed and viewers keep watching) and a **Usage** panel (a month picker for the last six months, the
+alerts, watched time, the data estimate with its caveat, what is kept, and a table of days that had any watching or
+processing). `GET /v1/me/plan` gives `restricts_at`, so the page does not need to know how long the grace is. The page
+cannot name a support address, because the API does not send one; it leaves that to the emails.
+
 ## Recording a payment
 
 Admin only (support staff and creators get 403):
@@ -113,8 +121,8 @@ A `canceled` subscription and an ended trial go to `starter` without a grace per
 - Invoices or GST documents for Zeno's own fees. A `creator_payments` row is a record, not an invoice.
 - A `suspended` state, and any step after `restricted` (nothing hides or removes a creator's content).
 - Refunds, proration, currencies other than INR.
-- A trial that starts by itself, and any creator-facing page: nothing in the web app calls `/v1/me/usage` or
-  `/v1/me/plan`.
+- A trial that starts by itself, and any way for a creator to pay or change plan from the page: the Plan and Usage
+  panels in Settings only show things (see below), and say nothing about how to pay beyond the emails.
 - Stopping playback at `watch_seconds_monthly`, live-class hours, measured delivery bytes, CDN reconciliation (the
   estimate above is only a bracket).
 - Prices. `plans.price_paise_monthly` is still empty on every row; `amount_paise` is whatever staff were paid.
