@@ -116,16 +116,7 @@ impl ApiConfig {
         }
         let invoices = InvoicesConfig::from_env()?;
         let ledger = LedgerConfig::from_env()?;
-        let support_email =
-            match var("SUPPORT_EMAIL") {
-                None => None,
-                Some(raw) => Some(crate::auth::validation::email(&raw).map_err(|_| {
-                    ConfigError::Invalid {
-                        name: "SUPPORT_EMAIL",
-                        reason: "must be one email address".into(),
-                    }
-                })?),
-            };
+        let support_email = parse_support_email(var("SUPPORT_EMAIL").as_deref())?;
         let reconcile_interval_secs = parse_or("RECONCILE_INTERVAL_SECS", 300u64)?;
         if !(30..=3600).contains(&reconcile_interval_secs) {
             return Err(ConfigError::Invalid {
@@ -216,6 +207,24 @@ impl ApiConfig {
             support_email,
         })
     }
+}
+
+/// The address billing emails send a creator to: none when unset, otherwise exactly one valid address, lower-cased.
+/// A list, a name with brackets or a typo is an error at start-up, not an email that tells people to write nowhere.
+pub fn parse_support_email(raw: Option<&str>) -> Result<Option<String>, ConfigError> {
+    raw.map(|raw| {
+        let invalid = || ConfigError::Invalid {
+            name: "SUPPORT_EMAIL",
+            reason: "must be one email address, without a name or brackets".into(),
+        };
+        // The validator accepts "Name <a@b.c>"; the email says "write to <address>", so the bare address only.
+        let address = crate::auth::validation::email(raw).map_err(|_| invalid())?;
+        if address.contains(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"')) {
+            return Err(invalid());
+        }
+        Ok(address)
+    })
+    .transpose()
 }
 
 /// An http(s) URL with no query or fragment, returned without a trailing slash.
@@ -333,6 +342,26 @@ mod tests {
             parse_client_origin("https://zeno.in/app/login?x=1").unwrap(),
             "https://zeno.in"
         );
+    }
+
+    #[test]
+    fn the_support_address_is_absent_or_one_valid_address() {
+        assert_eq!(parse_support_email(None).unwrap(), None);
+        assert_eq!(
+            parse_support_email(Some(" Billing@Zeno.test ")).unwrap(),
+            Some("billing@zeno.test".to_owned())
+        );
+        for bad in [
+            "",
+            "billing",
+            "billing@zeno",
+            "a@zeno.test, b@zeno.test",
+            "Zeno <billing@zeno.test>",
+            "billing@zeno.test\r\nBcc: x@y.test",
+        ] {
+            let error = parse_support_email(Some(bad)).unwrap_err().to_string();
+            assert!(error.contains("SUPPORT_EMAIL"), "{bad:?}: {error}");
+        }
     }
 
     const ID: &str = "abcdefghijklmnopabcdefghijklmnop";
