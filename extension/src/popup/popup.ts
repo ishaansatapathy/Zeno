@@ -87,12 +87,12 @@ async function devices(kind: MediaDeviceKind): Promise<MediaDeviceInfo[]> {
 
 // ---- the screens --------------------------------------------------------------------------------------------
 
-function option(id: keyof Settings, title: string, hint: string, opts: { sub?: boolean; disabled?: boolean } = {}): HTMLLIElement {
+function option(id: keyof Settings, title: string, hint: string, changed: () => void, opts: { sub?: boolean; disabled?: boolean } = {}): HTMLLIElement {
   const input = h("input", { type: "checkbox", id, checked: Boolean(settings[id]), disabled: opts.disabled });
   input.addEventListener("change", () => {
     (settings[id] as boolean) = input.checked;
     save();
-    render(current);
+    changed();
   });
   const label = h(
     "label",
@@ -113,6 +113,18 @@ function deviceSelect(id: "microphoneId" | "cameraId", label: string, list: Medi
     save();
   });
   return select;
+}
+
+/**
+ * Puts the choice of device under an option that is ticked and has more than one, and takes it away otherwise.
+ * The option is read again after the browser has answered: it may have been unticked in the meantime.
+ */
+async function offerDevices(item: HTMLLIElement, source: "microphone" | "camera"): Promise<void> {
+  const list = settings[source] ? await devices(source === "microphone" ? "audioinput" : "videoinput") : [];
+  item.querySelector("select")?.remove();
+  if (!settings[source]) return;
+  const select = source === "microphone" ? deviceSelect("microphoneId", "Microphone", list) : deviceSelect("cameraId", "Camera", list);
+  if (select) item.append(select);
 }
 
 // ---- the share link ---------------------------------------------------------------------------------------
@@ -249,24 +261,28 @@ function unfinishedList(items: Unfinished[]): HTMLElement | null {
 
 async function idleScreen(): Promise<HTMLElement> {
   const [account, unfinished] = await Promise.all([whoIsSignedIn(), whatIsUnfinished()]);
-  const microphones = settings.microphone ? await devices("audioinput") : [];
-  const cameras = settings.camera ? await devices("videoinput") : [];
-  const items = [
-    option("screen", "Screen", "A tab, a window or the whole screen"),
-    option("systemAudio", "Sound from the screen", "Tick Share audio in the next step too", { sub: true, disabled: !settings.screen }),
-    option("microphone", "Microphone", "Your voice"),
-    option("camera", "Camera", "Shown over the screen and saved as its own file"),
-    option("countdown", "Countdown", "3, 2, 1 before it starts"),
-  ];
-  const list = h("ul", { class: "options" }, ...items);
-  const micSelect = deviceSelect("microphoneId", "Microphone", microphones);
-  const camSelect = deviceSelect("cameraId", "Camera", cameras);
-  if (micSelect) items[2]?.append(micSelect);
-  if (camSelect) items[3]?.append(camSelect);
-
   const start = h("button", { class: "primary", id: "start", type: "button" }, "Start recording");
-  start.disabled = !settings.screen && !settings.camera;
   start.addEventListener("click", () => void begin(start));
+  // Ticking a box changes only what depends on it. Building the screen again would throw away the box just ticked,
+  // and with it the keyboard's place and any click that arrived while the new one was being made.
+  const follow = (): void => {
+    start.disabled = !settings.screen && !settings.camera;
+    const input = sound.querySelector("input");
+    if (input) input.disabled = !settings.screen;
+    if (settings.screen) sound.querySelector("label")?.removeAttribute("aria-disabled");
+    else sound.querySelector("label")?.setAttribute("aria-disabled", "true");
+  };
+  const screen = option("screen", "Screen", "A tab, a window or the whole screen", follow);
+  const sound = option("systemAudio", "Sound from the screen", "Tick Share audio in the next step too", follow, { sub: true });
+  const microphone = option("microphone", "Microphone", "Your voice", () => void offerDevices(microphone, "microphone"));
+  const camera = option("camera", "Camera", "Shown over the screen and saved as its own file", () => {
+    follow();
+    void offerDevices(camera, "camera");
+  });
+  const countdown = option("countdown", "Countdown", "3, 2, 1 before it starts", follow);
+  const list = h("ul", { class: "options" }, screen, sound, microphone, camera, countdown);
+  follow();
+  await Promise.all([offerDevices(microphone, "microphone"), offerDevices(camera, "camera")]);
   return h(
     "section",
     {},
@@ -396,6 +412,9 @@ function keyOf(state: RecorderState): string {
 function render(state: RecorderState, again = false): void {
   const key = keyOf(state);
   if (again) shownKey = "";
+  // The start screen keeps itself up to date as its boxes are ticked. Being told again that nothing is happening (the
+  // answer to the first question, and the stored state changing, can both say so) is no reason to build another.
+  if (key === shownKey && state.phase === "idle") return;
   // Only the numbers of an upload moved: say them in place, so a link that is being selected is not thrown away.
   const line = document.getElementById("upload-line");
   if (key === shownKey && line && "upload" in state) {
