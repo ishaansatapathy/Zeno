@@ -1,5 +1,9 @@
 # Device testing
 
+> The web app was removed on 22 December 2026 to be rebuilt from scratch. The `web/` files named here
+> are those of the first version (in git history, last in `d5944c5`); the checks still apply to the
+> share page and player when they come back.
+
 What has been checked on phones and browsers, what has not, and how to do the rest. **No real device has been tested
 yet**: every cell in the device table below says so. What exists is an emulated measurement on a desktop browser and a
 reading of the player code against the known risks. Neither is a substitute for a handset; both say where to look first.

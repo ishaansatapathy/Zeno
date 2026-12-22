@@ -1,4 +1,9 @@
-# Web app reference
+# Web app reference (the first version)
+
+> **This app no longer exists.** The frontend was removed on 22 December 2026 to be rebuilt from scratch
+> (see [web.md](web.md)); its code is in git history, last in `d5944c5`. This page is kept because it
+> records what each screen promised and how it was tested: the behaviour the new app pages are rebuilt
+> against. File paths below refer to that version.
 
 How the Next.js app in `web/` talks to the API, what it guarantees on the account screens, and how
 it is tested. The marketing site and the signed-in app are one Next.js project.
