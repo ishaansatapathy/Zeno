@@ -7,7 +7,7 @@ payments underneath. Built for teachers and creators everywhere. (Zeno is a work
 | Surface | What it does | State |
 | --- | --- | --- |
 | **Hosting** | Upload once; encoded to five qualities (144p to 720p), encrypted segment by segment, played behind short-lived signed tokens. Courses, enrollment, checkout, refunds and a double-entry earnings ledger. A library of recordings on top (named, retry-safe to create, deleted together with their video), and share links: anyone with a link watches with no account, optionally behind a password or an expiry, and revoking one stops new viewings at once and ends one in progress within about half a minute (a new key every 30 seconds of video). | Built |
-| **Web app** | Public site; account screens (sign-up, sign-in, email confirmation, password reset) and the library (list, rename, delete, copy link). Share pages and the player next. | Site, account screens and library built |
+| **Web app** | Being rebuilt from scratch (December 2026), in a new hand-drawn design: the public landing page, the account screens (sign-up and sign-in with email or Google, email confirmation, password reset) and the library list (rename, delete, copy link) are back; the share page, player, settings and the rest of the signed-in app follow. The first version is in git history ([docs/web-v1.md](docs/web-v1.md)). | Landing page, account screens and library list built |
 | **Extension** | Record screen, camera and mic in Chrome, Edge or Brave; a share link exists before you stop recording. Records as separate crash-safe tracks, uploads while recording, and has the link on the clipboard the moment you stop ([docs/extension.md](docs/extension.md)). | Records and uploads |
 | **Studio** (desktop) | Windows first, then macOS. Record and stream; go live to only the platforms you tick for that stream (YouTube, Twitch, Instagram, X, any RTMP key), wide and tall at once, one merged chat. Pick any camera, including a phone. | Planned |
 | **Editor** | Trim, cut, captions, and vertical clips for Shorts and Reels, from any recording or stream. | Planned |
@@ -34,7 +34,7 @@ handful of stateless servers serve very large audiences, and it is how the parts
 | Watch | `POST /v1/lessons/:id/play` → signed playlist + token | Player ← CDN (segments); a tiny key server checks each key request | Yes |
 | Share link | `GET /v1/s/:code` (one indexed lookup, edge-cacheable), then `POST /v1/s/:code/play` | Viewer ← CDN (segments); the key server re-checks the link on every key | Yes |
 | Go live to many platforms | `POST /v1/streams` → credentials for each ticked destination | Studio → YouTube, Twitch, Instagram, X directly. **Our egress: zero** (the user's uplink carries every copy; see [docs/studio-design.md](docs/studio-design.md)) | Planned |
-| Live on Zeno | Stream key check | Studio → media server → CDN (rolling HLS) | Partly |
+| Live on Zeno | Stream key check | Studio → media server → CDN (rolling HLS) | Planned |
 | Meeting | Mint a room token | Participants ↔ SFU (LiveKit) | Planned |
 
 The rules that make this hold at scale:
@@ -98,9 +98,9 @@ flowchart LR
 | `crates/api` | Rust (axum, sqlx) | Auth, videos, courses, playback, checkout, webhooks, refunds, ledger, payouts. Next: recordings, share links, streams, destinations, meetings. |
 | `crates/worker` | Rust + ffmpeg | Transcode to AES-128 HLS (144p to 720p plus audio only). Next: clip and vertical reframe, captions, thumbnails. |
 | `crates/keyserver` | Rust | Releases content keys only to an open, entitled session; per-user and per-address limits; fails closed. |
-| `crates/live` | Rust + MediaMTX | Stream-key check against the scheduled class; rolling HLS. |
+| `crates/live` | Rust + MediaMTX | A stub for now: every route answers 501. Planned: the stream-key check against the scheduled class, and rolling HLS. |
 | `crates/core` | Rust | Config, database, job queue, key vault, payment provider trait. |
-| `web/` | Next.js 16, React 19 | Public site, account screens and library; share pages next. |
+| `web/` | Next.js 16, React 19 | Being rebuilt: the landing page, account screens and library list so far, then the rest of the app pages ([docs/web.md](docs/web.md)). |
 | `apps/studio` | Electron + React, native helpers | Planned. Capture, compose, record, stream; ffmpeg for one encode and many outputs. |
 | `apps/extension` | Chrome MV3 | Planned. Records in an offscreen document and uploads parts while recording, so the link is ready at stop. |
 
@@ -145,7 +145,7 @@ crates/
   live/        stream-key check and live HLS control
   keyserver/   token validation and AES-128 key delivery
 deploy/        docker-compose, SQL migrations
-web/           Next.js site and app (web/e2e: Playwright end-to-end suites)
+web/           Next.js site, being rebuilt (web/e2e: Playwright browser tests)
 extension/     Chrome extension (Manifest V3, TypeScript): the recorder
 docs/          backend and web references, the OpenAPI document, runbooks
 ```
@@ -174,7 +174,7 @@ export TEST_REDIS_URL=redis://127.0.0.1:6379
 # S3_* come from .env; the worker tests also run real ffmpeg
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 cd web && npm run typecheck && npm test && npm run api:check && npm run build
-cd web && npm run e2e                   # real browser against the real API (see docs/web.md)
+cd web && npm run e2e                   # real browser against the site (see docs/web.md)
 ```
 
 ## Status
@@ -186,6 +186,6 @@ capped at what was paid, coupons, invoices (off until tax advice), the earnings 
 and the public site. CI runs the Rust suite, the web build and tests, and a dependency audit on
 every push.
 
-Also built: the recordings library (idempotent creation, keyset-paginated, measured at 0.15 ms a page on 200,000 rows), share links (22-character unguessable codes, passwords checked behind a per-link guess limit, revocation that refuses new viewings and keys at once and stops a playing viewer within 30 seconds; about 780 visitor starts a second on a laptop), view counts (counted in Redis, written to Postgres in batches: 10,000 views became 5 rows written, with exact totals), and, in the web app, the account screens and the library (list, rename with conflict handling, delete, copy link), typed from the API's OpenAPI document and covered by browser tests.
+Also built: the recordings library (idempotent creation, keyset-paginated, measured at 0.15 ms a page on 200,000 rows), share links (22-character unguessable codes, passwords checked behind a per-link guess limit, revocation that refuses new viewings and keys at once and stops a playing viewer within 30 seconds; about 780 visitor starts a second on a laptop), view counts (counted in Redis, written to Postgres in batches: 10,000 views became 5 rows written, with exact totals). The first web app (account screens, library, share page, courses, team, admin) was removed on 22 December 2026 to be rebuilt from scratch in a new design; it is in git history, and [docs/web-v1.md](docs/web-v1.md) keeps what each screen promised. Its new landing page is built: eleven hand-drawn sections whose drawings play out as you scroll, finished and still for anyone who asks for reduced motion ([docs/web.md](docs/web.md)). It describes Zeno as plan v2 has it when complete (the desktop studio, live streaming, the editor, meetings), so it replaces the live site only once those are built. The account screens are back in the new design, with sign-in and sign-up with Google beside email (OpenID Connect with PKCE; an address that already has an account is joined to it only when Google runs that mailbox, see [docs/runbooks/google-sign-in.md](docs/runbooks/google-sign-in.md)), and so is the signed-in frame with the library list.
 
 Next: the share page and player, then the extension.
