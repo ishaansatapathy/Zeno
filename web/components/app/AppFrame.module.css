@@ -1,0 +1,261 @@
+.gate {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 20px;
+  padding: var(--gutter);
+  text-align: center;
+}
+
+.waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-hand);
+  font-size: 1.375rem;
+}
+
+/* The recording light, breathing while the app asks who is here. */
+.light {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--rec);
+  animation: breathe 1.4s var(--ease-draw) infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--paper);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 36px);
+  min-height: 68px;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 3px;
+  font-family: var(--font-hand);
+  font-size: 1.75rem;
+  font-weight: 760;
+  line-height: 1;
+  text-decoration: none;
+  padding-block: 6px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--rec);
+}
+
+.nav {
+  min-width: 0;
+  flex: 1;
+}
+
+.nav ul {
+  display: flex;
+  gap: clamp(4px, 1.2vw, 14px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.nav a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+/* The section you are in, marked like a word gone over with a highlighter. */
+.nav a[aria-current="page"] {
+  background: linear-gradient(transparent 58%, var(--butter) 58%, var(--butter) 90%, transparent 90%);
+  font-weight: 700;
+}
+
+.rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  width: 100%;
+  height: 9px;
+}
+
+.rule path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.55;
+}
+
+.account {
+  position: relative;
+  margin-left: auto;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 6px 0 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.initials {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: 1rem;
+  background: var(--sky);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
+.name {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  width: min(18rem, calc(100vw - 2 * var(--gutter)));
+  padding: 8px;
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.who {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px 12px;
+  border-bottom: 1.5px dashed var(--pencil);
+  margin-bottom: 6px;
+}
+
+.whoName {
+  font-weight: 700;
+}
+
+.whoEmail {
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+
+.menu a,
+.menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.menu a:hover,
+.menu button:hover {
+  background: var(--paper);
+}
+
+.menu button:disabled {
+  cursor: wait;
+  color: var(--ink-soft);
+}
+
+/* Small screens: the sections move to their own row and scroll sideways; the badge loses its name. */
+@media (max-width: 52em) {
+  .row {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-block: 6px 2px;
+  }
+
+  .nav {
+    order: 3;
+    flex-basis: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: calc(var(--gutter) - 10px);
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .name {
+    display: none;
+  }
+}

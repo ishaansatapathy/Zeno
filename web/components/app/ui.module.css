@@ -1,0 +1,436 @@
+/* The app's shared pieces: quieter than the landing page, the same paper and ink. */
+
+.page {
+  display: grid;
+  gap: clamp(24px, 3vw, 36px);
+  padding-block: clamp(28px, 4vw, 52px) clamp(64px, 8vw, 112px);
+  font-size: 1.0625rem;
+}
+
+.page[data-narrow] {
+  max-width: 52rem;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.headText {
+  display: grid;
+  gap: 10px;
+  max-width: 44rem;
+}
+
+.headText h1 {
+  font-size: clamp(2.25rem, 1.6rem + 2.2vw, 3.25rem);
+}
+
+.headText p {
+  color: var(--ink-soft);
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* A section on a card: lighter paper, an ink edge, a small offset shadow like the buttons. */
+.card {
+  display: grid;
+  gap: 18px;
+  padding: clamp(18px, 3vw, 28px);
+  background: var(--tone, var(--sheet));
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 var(--ink);
+  min-width: 0;
+}
+
+.card[data-tone="butter"] {
+  --tone: var(--butter);
+}
+
+.card[data-tone="sky"] {
+  --tone: var(--sky);
+}
+
+.card[data-tone="lilac"] {
+  --tone: var(--lilac);
+}
+
+.card[data-tone="sage"] {
+  --tone: var(--sage);
+}
+
+.card[data-tone="blush"] {
+  --tone: var(--blush);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.cardHead h2 {
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 1.875rem);
+}
+
+.cardIntro {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 1rem;
+  line-height: 1.5;
+  max-width: 40em;
+}
+
+.empty {
+  display: grid;
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 48px);
+  padding: clamp(20px, 4vw, 40px);
+  background: var(--sheet);
+  border: 2px dashed var(--ink);
+  border-radius: 22px;
+}
+
+.emptyArt {
+  width: 100%;
+  height: auto;
+}
+
+.emptyText {
+  display: grid;
+  gap: 12px;
+  max-width: 34rem;
+}
+
+.emptyText h2 {
+  font-size: clamp(1.625rem, 1.3rem + 1.2vw, 2.25rem);
+}
+
+.emptyBody {
+  color: var(--ink-soft);
+  line-height: 1.55;
+  display: grid;
+  gap: 8px;
+}
+
+.emptyAction {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 40em) {
+  .empty {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .emptyArt {
+    max-width: 180px;
+  }
+}
+
+.dialog {
+  width: min(32rem, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+.dialog[data-wide] {
+  width: min(44rem, calc(100vw - 32px));
+}
+
+.dialog::backdrop {
+  background: rgb(26 26 24 / 0.45);
+}
+
+.dialog[open] {
+  animation: rise 220ms var(--ease-out);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+.dialogBody {
+  display: grid;
+  gap: 18px;
+  padding: clamp(20px, 4vw, 30px);
+}
+
+.dialogHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dialogHead h2 {
+  font-size: 1.75rem;
+}
+
+.close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -6px 0 0;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--paper);
+}
+
+.close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.close path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--tone, var(--sheet));
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+}
+
+.tag[data-tone="butter"] {
+  --tone: var(--butter);
+}
+
+.tag[data-tone="sky"] {
+  --tone: var(--sky);
+}
+
+.tag[data-tone="lilac"] {
+  --tone: var(--lilac);
+}
+
+.tag[data-tone="sage"] {
+  --tone: var(--sage);
+}
+
+.tag[data-tone="blush"] {
+  --tone: var(--blush);
+}
+
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-soft);
+}
+
+.light {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--rec);
+  animation: breathe 1.4s var(--ease-draw) infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+  }
+}
+
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  background: var(--blush);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+}
+
+/* Buttons beside the one ink button: an outlined one, and one for what cannot be undone. */
+.quiet,
+.danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 1.1em;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+
+.quiet:hover,
+.danger:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.quiet:disabled,
+.danger:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  transform: none;
+  box-shadow: none;
+}
+
+.danger {
+  background: var(--blush);
+}
+
+/* A list of rows on a card, divided by pencil lines. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+
+.rows > li {
+  padding-block: 14px;
+  border-top: 1.5px dashed var(--pencil);
+}
+
+.rows > li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.rows > li:last-child {
+  padding-bottom: 0;
+}
+
+.muted {
+  color: var(--ink-soft);
+}
+
+.fault {
+  color: var(--fault);
+  font-weight: 600;
+}
+
+.okText {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+/* A table that scrolls sideways on a phone rather than squashing its columns. */
+.tableWrap {
+  overflow-x: auto;
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1rem;
+}
+
+.table th,
+.table td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1.5px dashed var(--pencil);
+}
+
+.table th {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: clamp(18px, 2.5vw, 28px);
+  align-items: start;
+}
+
+.stack {
+  display: grid;
+  gap: 14px;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+/* A one-line message that appears after an action ("Copied"), announced politely. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 80;
+  transform: translateX(-50%);
+  padding: 12px 18px;
+  font-weight: 700;
+  background: var(--ink);
+  color: var(--sheet);
+  border-radius: 999px;
+  box-shadow: 3px 3px 0 var(--ink-soft);
+  animation: rise 200ms var(--ease-out);
+}
