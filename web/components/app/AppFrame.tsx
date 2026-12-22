@@ -59,7 +59,7 @@ export function AppFrame({ rule, children }: { rule: string; children: ReactNode
 function Bar({ user, rule, pathname }: { user: User; rule: string; pathname: string }) {
   const items = navFor(user.role);
   return (
-    <header className={s.header}>
+    <header className={s.header} data-app-bar="">
       <div className={`wrap ${s.row}`}>
         <Link href="/library" className={s.mark} aria-label="Zeno, your library">
           zeno

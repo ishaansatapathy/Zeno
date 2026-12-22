@@ -144,6 +144,20 @@ svg {
   max-width: 36em;
 }
 
+/*
+ * The signed-in app keeps its bar on screen. Whatever is scrolled to, or reached with the keyboard, stops below it
+ * rather than under it (WCAG 2.2, 2.4.11 Focus Not Obscured). On a phone the bar has a second row for the places.
+ */
+html:has([data-app-bar]) {
+  scroll-padding-top: 6rem;
+}
+
+@media (max-width: 52em) {
+  html:has([data-app-bar]) {
+    scroll-padding-top: 8.5rem;
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
