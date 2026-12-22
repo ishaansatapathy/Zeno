@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use url::Url;
 
+use crate::auth::google::GoogleConfig;
 use crate::auth::tokens::TokenKeys;
 use crate::invoices::InvoicesConfig;
 use crate::ledger::LedgerConfig;
@@ -62,6 +63,9 @@ pub struct ApiConfig {
     /// Where a creator is told to write about a payment (`SUPPORT_EMAIL`). Unset, the billing emails say to reply to
     /// the message, which only works if whoever sends it reads the replies.
     pub support_email: Option<String>,
+    /// Signing in with Google (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`). Unset, the sign-in page offers an email
+    /// and a password only.
+    pub google: Option<GoogleConfig>,
 }
 
 impl ApiConfig {
@@ -117,6 +121,7 @@ impl ApiConfig {
         let invoices = InvoicesConfig::from_env()?;
         let ledger = LedgerConfig::from_env()?;
         let support_email = parse_support_email(var("SUPPORT_EMAIL").as_deref())?;
+        let google = GoogleConfig::from_env(core.env.is_production())?;
         let reconcile_interval_secs = parse_or("RECONCILE_INTERVAL_SECS", 300u64)?;
         if !(30..=3600).contains(&reconcile_interval_secs) {
             return Err(ConfigError::Invalid {
@@ -205,6 +210,7 @@ impl ApiConfig {
             invoices,
             ledger,
             support_email,
+            google,
         })
     }
 }

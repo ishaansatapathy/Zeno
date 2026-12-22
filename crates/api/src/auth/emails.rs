@@ -30,6 +30,20 @@ pub fn password_reset(to: &str, link: &str) -> OutgoingEmail {
     }
 }
 
+pub fn google_connected(to: &str, google_email: Option<&str>, settings_link: &str) -> OutgoingEmail {
+    let which = google_email.map_or_else(
+        || "a Google account".to_owned(),
+        |email| format!("the Google account {email}"),
+    );
+    OutgoingEmail {
+        to: to.to_owned(),
+        subject: "Google sign-in was added to your Zeno account".into(),
+        text: format!(
+            "You can now sign in to Zeno with {which}.\n\nIf this wasn't you, change your password and disconnect Google in Settings:\n{settings_link}\n"
+        ),
+    }
+}
+
 pub fn password_changed(to: &str) -> OutgoingEmail {
     OutgoingEmail {
         to: to.to_owned(),

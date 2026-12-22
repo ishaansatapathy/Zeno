@@ -69,6 +69,10 @@ const ROUTERS: &[(&str, &[(&str, &str)])] = &[
     ),
     ("crates/api/src/auth/routes.rs", &[("router", "/v1/auth")]),
     (
+        "crates/api/src/auth/google/routes.rs",
+        &[("router", "/v1/auth")],
+    ),
+    (
         "crates/api/src/recordings/routes.rs",
         &[("router", "/v1/recordings")],
     ),
@@ -462,7 +466,12 @@ db_test! {
             contract.provoke_common_errors(&app, path, None, &[]).await;
         }
 
-        let unseen = contract.unseen("/v1/auth/");
+        // Google sign-in and the ways into an account have a test of their own (`google_sign_in.rs`).
+        let unseen: Vec<String> = contract
+            .unseen("/v1/auth/")
+            .into_iter()
+            .filter(|key| !key.contains(" /v1/auth/google") && !key.contains(" /v1/auth/providers") && !key.contains(" /v1/auth/connections"))
+            .collect();
         assert!(unseen.is_empty(), "the document promises responses no test has seen: {unseen:#?}");
     }
 }

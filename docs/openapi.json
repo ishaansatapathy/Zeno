@@ -1932,6 +1932,55 @@
         ]
       }
     },
+    "/v1/auth/connections": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "How the signed-in account can be signed in to: with a password, with Google, or both.",
+        "operationId": "connections",
+        "responses": {
+          "200": {
+            "description": "The account's ways in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/auth/forgot-password": {
       "post": {
         "tags": [
@@ -2042,6 +2091,551 @@
           },
           "503": {
             "description": "`unavailable`: fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/google": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Disconnects Google from the signed-in account. Safe to repeat.",
+        "operationId": "disconnect",
+        "responses": {
+          "204": {
+            "description": "Google no longer signs in to this account."
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden_origin`: the request came from a site that is not the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`password_required`: the account has no password, so Google is its only way in. Set one through the emailed reset link first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/google/callback": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Where Google sends the browser back. Never called by a page.",
+        "description": "Signed in, the browser goes to where the sign-in was started for. Someone new to Zeno goes to `/register/google`\nto finish their account. Connecting from Settings, it goes to `/settings?google=connected`. Otherwise it goes to\n`/login?error=<code>` (or `/settings?google=<code>`), where `code` is one of `google_cancelled`, `google_expired`,\n`google_failed`, `google_unverified`, `google_link_required`, `account_restricted`, `google_in_use`,\n`google_already_connected`, `google_unavailable` or `too_many_attempts`.",
+        "operationId": "callback",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "description": "Google's one-time code.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Must match this browser's `zeno_gs` cookie.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "description": "Set by Google instead of a code: `access_denied` when the person said no.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Back into the web app.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Where the browser goes."
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`zeno_gs` cleared; when signed in, `zeno_at` and `zeno_rt`; when an account is to be finished, `zeno_gp` (fifteen minutes)."
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/google/complete": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Makes the account a Google sign-up was waiting for, and signs it in.",
+        "description": "Counts against the same budget as `POST /v1/auth/register`: accounts one network may make in an hour. A request\nfrom a browser with no sign-up waiting at all is turned away first, and costs nothing: it could not make one.",
+        "operationId": "complete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteGoogleSignupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Made and signed in.",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`zeno_at` and `zeno_rt`; `zeno_gp` cleared."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleSignupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: the body is not valid JSON for this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden_origin`: the request came from a site that is not the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_pending_signup`: nothing is waiting, or it took longer than fifteen minutes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`email_taken`: an account with the address was made meanwhile. Sign in instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type`: send `Content-Type: application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed` (see `fields`) or `invalid_request`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`; wait `Retry-After` seconds.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until the budget is available again."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`: the limiter is down, and this route fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/google/connect": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Starts connecting a Google account to the signed-in account. Send the browser to the `url` it answers with.",
+        "description": "The password is asked for again, so that a session someone else holds is not enough to give them a way in that\noutlives it. Five tries an hour. Google sends the browser back to `/settings?google=connected`, or to\n`/settings?google=<code>` when it did not work.",
+        "operationId": "connect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectGoogleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "On its way to Google.",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`zeno_gs`, the state Google's answer must match."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectGoogleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: the body is not valid JSON for this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`wrong_password`, or `forbidden_origin`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`google_unavailable`: signing in with Google is not set up here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`google_already_connected`: disconnect the one there first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type`: send `Content-Type: application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: valid JSON, but not the shape this route takes (or an unknown field).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests` (five tries an hour), with `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until the budget is available again."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`: fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/google/pending": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The Google sign-up waiting to be finished in this browser, to fill in the form that finishes it.",
+        "operationId": "pending",
+        "responses": {
+          "200": {
+            "description": "Waiting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSignupResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_pending_signup`: nothing is waiting, or it took longer than fifteen minutes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/google/start": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sends the browser to Google to sign in. Open it as a page (a link or `location.assign`), never with `fetch`.",
+        "description": "Comes back through `GET /v1/auth/google/callback` to `next`, or to `/login?error=<code>` when it cannot start:\n`google_unavailable` (not set up here), `too_many_attempts`, or `google_failed`.",
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "next",
+            "in": "query",
+            "description": "A path on the web app to go to once signed in. Anything else is ignored: the library.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To Google's sign-in page, or to the web app's sign-in page saying why not.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Where the browser goes."
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`zeno_gs`, the state Google's answer must match; HttpOnly, SameSite=Lax, ten minutes."
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2408,6 +3002,40 @@
             "session": []
           }
         ]
+      }
+    },
+    "/v1/auth/providers": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Which ways to sign in this server offers besides an email and a password.",
+        "operationId": "providers",
+        "responses": {
+          "200": {
+            "description": "What the sign-in page can offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvidersResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/IngressRateLimited"
+          },
+          "500": {
+            "description": "`internal_error`: our fault; safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/auth/refresh": {
@@ -9421,6 +10049,37 @@
           }
         }
       },
+      "CompleteGoogleSignupRequest": {
+        "type": "object",
+        "description": "Finishes an account Google started: what Google cannot say.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "age_confirmed": {
+            "type": "boolean",
+            "description": "The person's statement that they are at least the minimum age (18). Required."
+          },
+          "name": {
+            "type": "string",
+            "description": "Shown to others.",
+            "maxLength": 80,
+            "minLength": 2
+          },
+          "role": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignupRole",
+                "description": "Defaults to `student`."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "CompleteRequest": {
         "type": "object",
         "description": "How a streaming upload ends: the size the recording came to.",
@@ -9435,6 +10094,55 @@
           }
         },
         "additionalProperties": false
+      },
+      "ConnectGoogleRequest": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "description": "The account's current password."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectGoogleResponse": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Google's sign-in page: send the browser there. It comes back to Settings."
+          }
+        }
+      },
+      "ConnectionsResponse": {
+        "type": "object",
+        "description": "How the signed-in account can be signed in to.",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "google": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleConnection"
+              }
+            ]
+          },
+          "password": {
+            "type": "boolean",
+            "description": "Whether it has a password. An account made with Google has none until one is set through the emailed reset\nlink (`POST /v1/auth/forgot-password`)."
+          }
+        }
       },
       "ConsentRecord": {
         "type": "object",
@@ -10466,6 +11174,48 @@
         },
         "additionalProperties": false
       },
+      "GoogleConnection": {
+        "type": "object",
+        "description": "The Google account that can sign in to this one.",
+        "required": [
+          "connected_at",
+          "last_used_at"
+        ],
+        "properties": {
+          "connected_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "description": "The address Google last reported for it. May be absent."
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GoogleSignupResponse": {
+        "type": "object",
+        "required": [
+          "user",
+          "next"
+        ],
+        "properties": {
+          "next": {
+            "type": "string",
+            "description": "Where to go now: a path on the web app."
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserResponse"
+          }
+        }
+      },
       "HeartbeatRequest": {
         "type": "object",
         "properties": {
@@ -10883,6 +11633,26 @@
         },
         "additionalProperties": false
       },
+      "PendingSignupResponse": {
+        "type": "object",
+        "description": "The Google sign-up waiting to be finished in this browser.",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name on the Google account, to start the form with. May be absent."
+          }
+        }
+      },
       "PlanEnvelope": {
         "type": "object",
         "required": [
@@ -11158,6 +11928,19 @@
           "watermark": {
             "$ref": "#/components/schemas/WatermarkResponse",
             "description": "Draw this over the video, moving it around, for the whole session."
+          }
+        }
+      },
+      "ProvidersResponse": {
+        "type": "object",
+        "description": "The ways to sign in this server offers besides an email and a password.",
+        "required": [
+          "google"
+        ],
+        "properties": {
+          "google": {
+            "type": "boolean",
+            "description": "Whether \"Continue with Google\" can be offered."
           }
         }
       },

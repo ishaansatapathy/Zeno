@@ -21,6 +21,9 @@ select jsonb_build_object(
     'sessions', coalesce((select jsonb_agg(jsonb_build_object('user_agent', s.user_agent,
         'ip', s.ip, 'created_at', s.created_at, 'expires_at', s.expires_at, 'revoked_at', s.revoked_at)
         order by s.created_at, s.id) from sessions s where s.user_id = u.id), '[]'),
+    'sign_in_connections', coalesce((select jsonb_agg(jsonb_build_object('provider', i.provider,
+        'email', i.email, 'connected_at', i.created_at, 'last_used_at', i.last_used_at)
+        order by i.created_at, i.provider) from oauth_identities i where i.user_id = u.id), '[]'),
     'consents', coalesce((select jsonb_agg(jsonb_build_object('privacy_version', c.privacy_version,
         'terms_version', c.terms_version, 'analytics', c.analytics, 'marketing_email', c.marketing_email,
         'recorded_at', c.recorded_at) order by c.id) from consents c where c.user_id = u.id), '[]'),

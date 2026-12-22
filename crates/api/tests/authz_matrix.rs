@@ -104,7 +104,12 @@ enum Class {
     /// A signed-in caller asking about something that is not there (a comment that does not exist): it is
     /// nobody's to remove, so everyone signed in is told it is missing and nobody who is not signed in
     /// learns anything. Whether the author and the owner can remove one is tested where comments are made.
+    /// (Connecting Google is one too: these probes run without Google sign-in set up; tests/google_sign_in.rs
+    /// covers it with Google.)
     SignedFindsNothing,
+    /// A Google sign-up waiting to be finished in this browser. These probes have none, so everyone, signed in or
+    /// not, is told nothing is waiting; finishing one is tested in tests/google_sign_in.rs.
+    NothingWaiting,
     /// Creators and admins; the route is not about one particular resource.
     Creator,
     /// A creator's own resource (a course, lesson or video): the owner and admins. Other
@@ -166,6 +171,7 @@ fn expect(class: Class, actor: Actor) -> Out {
         (Class::Signed, _) => Out::Allowed,
         (Class::SignedFindsNothing, Anonymous) => Out::Unauthorized,
         (Class::SignedFindsNothing, _) => Out::Hidden,
+        (Class::NothingWaiting, _) => Out::Hidden,
         (Class::Creator, Anonymous) => Out::Unauthorized,
         (Class::Creator, Student | Outsider) => Out::Forbidden,
         (Class::Creator, _) => Out::Allowed,
@@ -644,6 +650,16 @@ fn rows() -> Vec<Row> {
         row(patch.clone(), "/v1/auth/me", Signed).json(|_, _| json!({"name": "Matrix Person"})),
         row(post.clone(), "/v1/auth/change-password", Signed).json(|_, _| json!({"current_password": "irrelevant", "new_password": "short"})),
         row(get.clone(), "/v1/auth/activity", Signed),
+        // Signing in with Google. Without it set up, starting and coming back send the browser to the sign-in page
+        // (a redirect, for anyone); what each does with Google is in tests/google_sign_in.rs.
+        row(get.clone(), "/v1/auth/providers", Public),
+        row(get.clone(), "/v1/auth/connections", Signed),
+        row(get.clone(), "/v1/auth/google/start", Public),
+        row(get.clone(), "/v1/auth/google/callback?code=c&state=s", Public),
+        row(get.clone(), "/v1/auth/google/pending", NothingWaiting),
+        row(post.clone(), "/v1/auth/google/complete", NothingWaiting).json(|_, _| json!({"name": "Matrix Person", "age_confirmed": true})),
+        row(post.clone(), "/v1/auth/google/connect", SignedFindsNothing).json(|_, _| json!({"password": PASSWORD})),
+        row(delete.clone(), "/v1/auth/google", Signed),
         // Public catalogue
         row(get.clone(), "/v1/public/courses", Public),
         row(get.clone(), "/v1/public/courses/{slug}", Public),

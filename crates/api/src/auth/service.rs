@@ -280,7 +280,7 @@ pub async fn login(
     Ok(session)
 }
 
-async fn start_session(
+pub(crate) async fn start_session(
     state: &AppState,
     user: UserRow,
     ctx: &ClientContext,

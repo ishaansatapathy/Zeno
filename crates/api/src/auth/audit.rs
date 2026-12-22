@@ -28,6 +28,15 @@ pub enum Kind {
     PasswordChanged,
     PasswordChangeFailed,
     NameChanged,
+    /// Signed in with Google.
+    GoogleSignIn,
+    /// A Google account was connected: from Settings, by signing in with Google to an account with the same address,
+    /// or by making an account with Google.
+    GoogleConnected,
+    GoogleDisconnected,
+    /// Google said who it was, and Zeno still did not let them in (an address Google does not answer for, or one it
+    /// has not verified). Recorded with the address's hash, to see attempts on one account.
+    GoogleRefused,
 }
 
 impl Kind {
@@ -46,6 +55,10 @@ impl Kind {
             Kind::PasswordChanged => "password_changed",
             Kind::PasswordChangeFailed => "password_change_failed",
             Kind::NameChanged => "name_changed",
+            Kind::GoogleSignIn => "google_sign_in",
+            Kind::GoogleConnected => "google_connected",
+            Kind::GoogleDisconnected => "google_disconnected",
+            Kind::GoogleRefused => "google_refused",
         }
     }
 }

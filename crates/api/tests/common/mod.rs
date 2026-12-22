@@ -136,6 +136,24 @@ pub fn app_with_invoices(pool: PgPool) -> (App, FakeProvider) {
     (app, provider)
 }
 
+/// The client ID tests sign in to Google with.
+pub const GOOGLE_CLIENT_ID: &str = "1234567890-zenotest.apps.googleusercontent.com";
+
+/// An app with Google sign-in switched on, and the stand-in for Google the test answers through.
+pub fn app_with_google(pool: PgPool) -> (App, zeno_api::auth::google::FakeGoogle) {
+    let google = zeno_api::auth::google::FakeGoogle::new();
+    let mailer = MemoryMailer::default();
+    let state = make_state(pool.clone(), false, 0, Arc::new(mailer.clone()))
+        .with_google(GOOGLE_CLIENT_ID, Arc::new(google.clone()));
+    let app = App {
+        router: zeno_api::build_app(state.clone()),
+        mailer,
+        pool,
+        state,
+    };
+    (app, google)
+}
+
 pub fn make_state(
     pool: PgPool,
     cookie_secure: bool,
@@ -183,6 +201,7 @@ pub fn make_state_with(
         invoices: zeno_api::invoices::InvoicesConfig::disabled(),
         ledger: zeno_api::ledger::LedgerConfig::defaults(),
         support_email: None,
+        google: None,
     };
     tweak(&mut config);
     let store = S3Store::new(&config.storage).unwrap();

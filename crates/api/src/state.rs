@@ -11,6 +11,7 @@ use zeno_core::storage::S3Store;
 use zeno_core::views::ViewCounter;
 
 use crate::auth::counters::CounterStore;
+use crate::auth::google::{Google, GoogleTokens, HttpGoogle};
 use crate::auth::password::Passwords;
 use crate::auth::tokens::TokenKeys;
 use crate::config::ApiConfig;
@@ -77,6 +78,8 @@ pub struct AppState {
     /// Where views are counted before a flush writes them to Postgres.
     pub views: ViewCounter,
     pub payments: Arc<dyn PaymentProvider>,
+    /// Signing in with Google; `None` when it is not configured.
+    pub google: Option<Google>,
 }
 
 impl AppState {
@@ -98,6 +101,12 @@ impl AppState {
             .payments
             .build()
             .expect("the payment provider could not be built from its configuration");
+        let google = config.google.as_ref().map(|google| {
+            let tokens: Arc<dyn GoogleTokens> = Arc::new(
+                HttpGoogle::new(google).expect("the Google client could not be built"),
+            );
+            Google::new(&config.client_origin, google, tokens)
+        });
         Self {
             db,
             config: Arc::new(config),
@@ -111,12 +120,24 @@ impl AppState {
             limiter: RateLimiter::memory(),
             views: ViewCounter::memory(),
             payments,
+            google,
         }
     }
 
     /// Replaces the provider built from configuration, to hold on to a handle on it in tests.
     pub fn with_payments(mut self, payments: Arc<dyn PaymentProvider>) -> Self {
         self.payments = payments;
+        self
+    }
+
+    /// Switches Google sign-in on with `tokens` standing in for Google's token endpoint, as tests do.
+    pub fn with_google(mut self, client_id: &str, tokens: Arc<dyn GoogleTokens>) -> Self {
+        self.google = Some(Google {
+            client_id: client_id.to_owned(),
+            auth_url: crate::auth::google::DEFAULT_AUTH_URL.to_owned(),
+            redirect_uri: crate::auth::google::redirect_uri(&self.config.client_origin),
+            tokens,
+        });
         self
     }
 

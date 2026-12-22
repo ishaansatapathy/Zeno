@@ -45,12 +45,14 @@ dotenvy.workspace = true
 image.workspace = true
 utoipa.workspace = true
 futures-util.workspace = true
+# Signing in with Google trades its one-time code for the ID token over this client.
+reqwest.workspace = true
+rustls.workspace = true
 
 [dev-dependencies]
 jsonschema.workspace = true
 tower.workspace = true
 http-body-util.workspace = true
-reqwest.workspace = true
 zeno-worker = { path = "../worker" }
 zeno-keyserver = { path = "../keyserver" }
 tokio-util.workspace = true

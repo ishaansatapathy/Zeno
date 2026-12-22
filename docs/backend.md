@@ -25,7 +25,8 @@ on each type; `crates/api/src/openapi.rs` collects them), so it is compiled with
 cannot name a type that is gone. What the compiler cannot check, `tests/openapi.rs` does:
 
 * the committed file is exactly what the code produces. After changing the API, regenerate it with
-  `UPDATE_OPENAPI=1 cargo test -p zeno-api --test openapi`, then `npm run api:types` in `web/`;
+  `UPDATE_OPENAPI=1 cargo test -p zeno-api --test openapi`, then `npm run api:types` in `web/` and
+  in `extension/`;
 * every route in the routers is in the document or on the not-yet-described list, and everything in
   the document is a real route;
 * the limits it states (password and name lengths) are the ones the validation enforces, and the
@@ -62,6 +63,11 @@ Cookie-based (`HttpOnly`, `SameSite=Lax`): a 15-minute access JWT plus a rotatin
 | `POST /v1/auth/change-password` | `{"current_password", "new_password"}`. The current one is asked for again, so a session someone else holds is not enough; five tries an hour per account, right or wrong. On success every session of the account ends, this one included (the cookies are cleared), every playback session it had open ends, and a notice goes to the account's address. A wrong password is `403 wrong_password` (not 401, which a client reads as a lapsed session and renews) |
 | `GET /v1/me/storage` | What the account has used, may use and has left, in bytes (see *Storage quota*) |
 | `GET /v1/auth/activity` | The signed-in user's last 20 security events (sign-ins, failures, resets) |
+| `GET /v1/auth/providers` | The ways in this server offers: `{"google": true}` once a Google OAuth client is configured |
+| `GET /v1/auth/google/start`, `GET /v1/auth/google/callback` | Sign in or sign up with Google (OpenID Connect, code flow with PKCE, state and nonce). How an account is matched, and every refusal, is in [runbooks/google-sign-in.md](runbooks/google-sign-in.md) |
+| `GET /v1/auth/google/pending` / `POST /v1/auth/google/complete` | The Google sign-up waiting in this browser, and finishing it (`{"name", "age_confirmed", "role"}`, role optional) |
+| `GET /v1/auth/connections` | The sign-in methods on the account |
+| `POST /v1/auth/google/connect` / `DELETE /v1/auth/google` | Connect Google from Settings (the password is asked for again), or disconnect it (refused for an account Google is the only way into) |
 
 Sessions end immediately on logout, password reset and detected token theft: each access token carries its session family, and revoking a family marks it in Redis for the token's remaining lifetime. Anything that differs between "account exists" and "doesn't" (token writes, email) runs after the response, so timing doesn't reveal accounts. Expired sessions and tokens are purged hourly.
 
@@ -256,7 +262,7 @@ is reach into a room someone is already in, so how far it reaches depends on wha
 Until Day 30 a video had one key. A player that held the playlist and that key never had to ask the API or
 the key server for anything again, and fetched segments from storage, whose addresses stay valid (presigned
 for the viewing, up to hours, unless `S3_PUBLIC_ENDPOINT` points at a CDN). Measured in real Chrome against
-the real worker and key server (`npm run check:playback` in `web/`): a 180 second video, the link revoked 5
+the real worker and key server (`npm run check:playback` in the first web app, `d5944c5`): a 180 second video, the link revoked 5
 seconds into playing; the unmodified player carried on to the end, 176 seconds later.
 
 Now a video's segments are locked in **periods**: every 30 seconds of video has a key of its own
@@ -906,7 +912,7 @@ Ending a session leaves enrollment access intact and stops only streams started 
 course's lessons, including when courses share a video. The CSV uses a consistent read snapshot
 and escapes spreadsheet formula prefixes.
 
-Phone OTP sign-in, 2FA, Google sign-in, CAPTCHA and a production mail transport are planned.
+Phone OTP sign-in, 2FA, CAPTCHA and a production mail transport are planned.
 
 ## Admin console
 

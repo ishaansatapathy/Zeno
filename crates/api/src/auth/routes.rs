@@ -38,6 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/me", get(me).patch(update_me))
         .route("/change-password", post(change_password))
         .route("/activity", get(activity))
+        .merge(crate::auth::google::routes::router())
 }
 
 fn session_response(

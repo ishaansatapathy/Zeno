@@ -5,6 +5,7 @@ pub mod counters;
 pub mod dto;
 pub mod emails;
 pub mod extractor;
+pub mod google;
 pub mod limits;
 pub mod password;
 pub mod repo;

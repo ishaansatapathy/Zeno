@@ -121,6 +121,39 @@ pub async fn insert_user<'e>(
     .await
 }
 
+/// An account made through Google: its address is verified (Google did that) and it has no password, which `''`
+/// stands for because no password can match it. `None` when the address is already taken.
+pub async fn insert_user_without_password<'e>(
+    db: impl PgExecutor<'e>,
+    name: &str,
+    email: &str,
+    role: Role,
+) -> Result<Option<UserRow>, sqlx::Error> {
+    sqlx::query_as(
+        "insert into users (name, email, password_hash, role, email_verified_at) values ($1, $2, '', $3, now()) \
+         on conflict (email) do nothing \
+         returning id, name, email, password_hash, role, email_verified_at",
+    )
+    .bind(name)
+    .bind(email)
+    .bind(role)
+    .fetch_optional(db)
+    .await
+}
+
+/// Someone proved they hold the mailbox of an account nobody ever verified. Whoever registered it did not, so the
+/// password they chose is dropped along with the doubt. `false` if the account was verified (or erased) meanwhile.
+pub async fn claim_unverified<'e>(db: impl PgExecutor<'e>, user_id: Uuid) -> Result<bool, sqlx::Error> {
+    let claimed = sqlx::query(
+        "update users set email_verified_at = now(), password_hash = '', updated_at = now() \
+         where id = $1 and email_verified_at is null and erased_at is null",
+    )
+    .bind(user_id)
+    .execute(db)
+    .await?;
+    Ok(claimed.rows_affected() == 1)
+}
+
 pub async fn mark_email_verified<'e>(
     db: impl PgExecutor<'e>,
     user_id: Uuid,
@@ -325,6 +358,8 @@ pub struct Purged {
     pub tokens: u64,
     pub events: u64,
     pub emails: u64,
+    /// Google sign-ins that never came back, and Google sign-ups never finished.
+    pub sign_in_flows: u64,
 }
 
 /// Deletes rows that can no longer matter. A rotated token must stay until its own expiry so
@@ -371,10 +406,12 @@ where
     .execute(db)
     .await?
     .rows_affected();
+    let sign_in_flows = crate::auth::google::repo::purge_expired(db).await?;
     Ok(Purged {
         sessions,
         tokens,
         events,
         emails,
+        sign_in_flows,
     })
 }
