@@ -2,7 +2,7 @@
 
 `web/` is Zeno's website, rebuilt from scratch in December 2026. So far: the public landing page,
 the account screens (sign-up and sign-in with email or Google, email confirmation, password reset)
-and the signed-in frame with the library list. The share page, the player, settings and the rest of
+and the signed-in frame with the library and each recording's page. The share page, the player, settings and the rest of
 the signed-in app come back one at a time, in the same design. The previous app is in git history
 (last in `d5944c5`); what it promised, screen by screen, is kept in [web-v1.md](web-v1.md) as the
 behaviour to rebuild against.
@@ -205,6 +205,14 @@ the fields at fault and, when rate limited, how long to wait.
   against the quota. A recording can be renamed (a change made meanwhile somewhere else is loaded,
   not overwritten), deleted, have its comments turned on or off, and have its link copied (one is
   made if it has none; when the clipboard is refused, the address is shown to copy by hand).
+- **A recording's page** (`/library/<id>`): its owner watches it (a signed-in viewing that reports
+  where it is, so the next one resumes there, and stops with the server's reason when the recording
+  goes; a mark naming the viewer moves from corner to corner), chooses who can watch and whether
+  comments are on, makes links (each with an optional password and end; pressing again after a
+  dropped answer gives back the same link), copies and revokes them, and reads and removes what
+  people said. While the video is still on its way the page checks again by itself.
+- **The bar stays on screen**, so the page keeps room above whatever is focused or scrolled to
+  (WCAG 2.2, 2.4.11).
 
 ## Commands
 
