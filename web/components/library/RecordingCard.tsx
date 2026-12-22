@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Dialog, Tag, ui } from "@/components/app/ui";
 import { Notice, Submit, TextField, focusField } from "@/components/forms/controls";
@@ -100,7 +100,8 @@ export function RecordingCard({
           {sourceName(recording.source)}, {day.format(new Date(recording.created_at))}
         </p>
         <div className={s.tags}>
-          {!ready ? <Tag tone={statusTone(recording.status)}>{statusName(recording.status)}</Tag> : null}
+          {/* The still shows the state in large type; it is hidden from screen readers, so say it here. */}
+          {!ready ? <span className="visually-hidden">{statusName(recording.status)}.</span> : null}
           <Tag>{visibilityName(recording.visibility)}</Tag>
           <Tag>
             {recording.view_count.toLocaleString()} {recording.view_count === 1 ? "view" : "views"}
@@ -116,23 +117,45 @@ export function RecordingCard({
           <button type="button" className={ui.quiet} onClick={() => void copy()} disabled={busy} aria-label={`Copy a link to ${recording.title}`}>
             {busy ? "One moment…" : "Copy link"}
           </button>
-          <details className={s.more}>
-            <summary className={ui.quiet} aria-label={`More for ${recording.title}`}>
-              More
-            </summary>
-            <div className={s.moreMenu}>
-              <button type="button" onClick={() => setDialog("rename")}>
-                Rename
-              </button>
-              <button type="button" onClick={() => void comments()} disabled={busy} aria-pressed={recording.comments_enabled}>
-                {recording.comments_enabled ? "Turn comments off" : "Turn comments on"}
-              </button>
-              <Link href={`/library/${recording.id}#links`}>Links and passwords</Link>
-              <button type="button" className={s.dangerItem} onClick={() => setDialog("delete")}>
-                Delete
-              </button>
-            </div>
-          </details>
+          <MoreMenu label={`More for ${recording.title}`}>
+            {(close) => (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    setDialog("rename");
+                  }}
+                >
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    void comments();
+                  }}
+                  disabled={busy}
+                  aria-pressed={recording.comments_enabled}
+                >
+                  {recording.comments_enabled ? "Turn comments off" : "Turn comments on"}
+                </button>
+                <Link href={`/library/${recording.id}#links`} onClick={close}>
+                  Links and passwords
+                </Link>
+                <button
+                  type="button"
+                  className={s.dangerItem}
+                  onClick={() => {
+                    close();
+                    setDialog("delete");
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            )}
+          </MoreMenu>
         </div>
       </div>
       <Dialog open={dialog === "rename"} onClose={() => setDialog(null)} title="Rename">
@@ -157,6 +180,51 @@ export function RecordingCard({
         />
       </Dialog>
     </li>
+  );
+}
+
+/**
+ * A card's menu of less frequent actions. It closes when one is chosen, on a click anywhere else and
+ * on Escape, so only one is ever open, and the action never lands on a menu left open behind it.
+ * Choosing puts the focus back on "More", which is where a dialog it opens returns the focus to.
+ */
+function MoreMenu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+
+  function close() {
+    const details = ref.current;
+    if (!details) return;
+    details.open = false;
+    details.querySelector("summary")?.focus();
+  }
+
+  // A click elsewhere closes it. (Escape is handled on the menu itself, below: the focus is inside it
+  // while it is open, and that does not wait for the toggle event, which arrives a moment later.)
+  useEffect(() => {
+    if (!open) return;
+    const details = ref.current;
+    const outside = (event: PointerEvent) => {
+      if (details && event.target instanceof Node && !details.contains(event.target)) details.open = false;
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  return (
+    <details
+      ref={ref}
+      className={s.more}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && event.currentTarget.open) close();
+      }}
+    >
+      <summary className={ui.quiet} aria-label={label}>
+        More
+      </summary>
+      <div className={s.moreMenu}>{children(close)}</div>
+    </details>
   );
 }
 
