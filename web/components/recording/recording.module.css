@@ -1,0 +1,266 @@
+.page {
+  display: grid;
+  gap: clamp(24px, 4vw, 40px);
+}
+
+.back {
+  justify-self: start;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 2px solid var(--ink);
+}
+
+.back:hover {
+  border-bottom-color: var(--butter-deep);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.title {
+  font-family: var(--font-hand);
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin-top: 10px;
+  color: var(--ink-soft);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  align-items: start;
+  gap: clamp(20px, 3vw, 32px);
+}
+
+.side {
+  display: grid;
+  gap: 20px;
+}
+
+/* The video before it plays: the recording's colour, pencil hatching and a big play mark. */
+.cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  font: inherit;
+  color: var(--ink);
+  background: var(--tone);
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 var(--ink);
+  cursor: pointer;
+}
+
+.cover[data-tone="sky"],
+.frame[data-tone="sky"] {
+  --tone: var(--sky);
+}
+
+.cover[data-tone="lilac"],
+.frame[data-tone="lilac"] {
+  --tone: var(--lilac);
+}
+
+.cover[data-tone="blush"],
+.frame[data-tone="blush"] {
+  --tone: var(--blush);
+}
+
+.cover[data-tone="sage"],
+.frame[data-tone="sage"] {
+  --tone: var(--sage);
+}
+
+.cover[data-tone="butter"],
+.frame[data-tone="butter"] {
+  --tone: var(--butter);
+}
+
+.cover::before,
+.frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(-41deg, transparent 0 13px, rgb(26 26 24 / 0.08) 13px 14.5px);
+}
+
+.cover svg {
+  position: relative;
+  width: clamp(64px, 9vw, 96px);
+  height: auto;
+  transition: transform 200ms var(--ease-pop);
+}
+
+.cover svg circle {
+  fill: var(--sheet);
+  stroke: var(--ink);
+  stroke-width: 2.2;
+}
+
+.cover svg path {
+  fill: var(--ink);
+}
+
+.cover:hover svg {
+  transform: scale(1.06);
+}
+
+.length {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  padding: 3px 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sheet);
+  background: var(--ink);
+  border-radius: 8px;
+}
+
+/* A recording that cannot be played yet, saying why. */
+.frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  aspect-ratio: 16 / 9;
+  padding: 24px;
+  overflow: hidden;
+  text-align: center;
+  background: var(--tone);
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.frame > * {
+  position: relative;
+}
+
+.frameTitle {
+  padding: 6px 16px;
+  font-family: var(--font-hand);
+  font-size: 1.375rem;
+  font-weight: 600;
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+}
+
+.frame p {
+  max-width: 30rem;
+  padding: 8px 12px;
+  background: rgb(251 250 247 / 0.86);
+  border-radius: 10px;
+}
+
+.section {
+  display: grid;
+  gap: 16px;
+  scroll-margin-top: 96px;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.sectionTitle {
+  font-family: var(--font-hand);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.15;
+}
+
+.link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.link[data-state="revoked"],
+.link[data-state="expired"] {
+  color: var(--ink-soft);
+}
+
+.linkMain {
+  display: grid;
+  flex: 1 1 22rem;
+  gap: 8px;
+  min-width: 0;
+}
+
+.url {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: inherit;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+}
+
+.link[data-state="revoked"] .url,
+.link[data-state="expired"] .url {
+  text-decoration: line-through;
+  border-style: dashed;
+  background: transparent;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.comment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 16px;
+}
+
+.commentBody {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.emoji {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+@media (max-width: 60em) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 34em) {
+  .frame {
+    aspect-ratio: auto;
+    min-height: 14rem;
+  }
+}

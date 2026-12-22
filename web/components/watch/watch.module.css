@@ -1,0 +1,83 @@
+.player {
+  display: grid;
+  gap: 12px;
+}
+
+.screen {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+/* The viewer's mark. Quiet enough to watch through, there in every frame a screen recording takes. */
+.watermark {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: rgb(255 255 255 / 0.42);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+.watermark[data-spot="top-left"] {
+  top: 14px;
+  left: 16px;
+}
+
+.watermark[data-spot="top-right"] {
+  top: 14px;
+  right: 16px;
+}
+
+.watermark[data-spot="bottom-right"] {
+  right: 16px;
+  bottom: 64px;
+}
+
+.watermark[data-spot="bottom-left"] {
+  left: 16px;
+  bottom: 64px;
+}
+
+.board {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  aspect-ratio: 16 / 9;
+  padding: 24px;
+  text-align: center;
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.board p {
+  max-width: 34rem;
+}
+
+.waiting {
+  font-family: var(--font-hand);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+@media (max-width: 34em) {
+  .board {
+    aspect-ratio: auto;
+    min-height: 12rem;
+  }
+}

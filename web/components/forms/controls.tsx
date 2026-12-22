@@ -168,6 +168,7 @@ export function Choice<T extends string>({
   value,
   onChange,
   error,
+  hideLegend = false,
 }: {
   name: string;
   legend: string;
@@ -175,11 +176,13 @@ export function Choice<T extends string>({
   value: T;
   onChange: (value: T) => void;
   error?: string;
+  /** For a group under a heading that already says what it is: the legend is still read out. */
+  hideLegend?: boolean;
 }) {
   const errorId = useId();
   return (
     <fieldset className={s.choice} aria-describedby={error ? errorId : undefined}>
-      <legend className={s.label}>{legend}</legend>
+      <legend className={hideLegend ? "visually-hidden" : s.label}>{legend}</legend>
       <div className={s.cards} style={{ "--count": options.length } as CSSProperties}>
         {options.map((option) => (
           <label key={option.value} className={s.card} data-checked={value === option.value ? "" : undefined}>
