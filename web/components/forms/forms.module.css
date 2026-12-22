@@ -1,0 +1,224 @@
+/* Form controls: crisp where a hand must hit them, drawn where they only decorate. */
+
+.field {
+  display: grid;
+  gap: 8px;
+}
+
+.label {
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.3;
+  padding: 0;
+}
+
+.control {
+  position: relative;
+}
+
+.input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 1.0625rem;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  transition: box-shadow 160ms var(--ease-out);
+}
+
+.input[data-adorned] {
+  padding-right: 92px;
+}
+
+.input::placeholder {
+  color: var(--ink-soft);
+  opacity: 0.8;
+}
+
+.input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 var(--butter);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--fault);
+  box-shadow: 4px 4px 0 var(--blush);
+}
+
+.input:disabled,
+.input:read-only {
+  background: var(--paper);
+  color: var(--ink-soft);
+}
+
+.adornment {
+  position: absolute;
+  inset-block: 0;
+  right: 4px;
+  display: flex;
+  align-items: center;
+}
+
+.reveal {
+  min-height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.error {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--fault);
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.check input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 12px;
+}
+
+.card {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.card input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card[data-checked] {
+  background: var(--sky);
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: translate(-1px, -1px);
+}
+
+.card:has(input:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.cardTitle {
+  font-weight: 700;
+}
+
+.cardLine {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.card[data-checked] .cardLine {
+  color: var(--ink);
+}
+
+.submit {
+  width: 100%;
+}
+
+.submit:disabled {
+  cursor: wait;
+  opacity: 0.75;
+  transform: none;
+}
+
+.notice {
+  padding: 14px 16px;
+  font-size: 1rem;
+  line-height: 1.5;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--butter);
+}
+
+.notice[data-tone="error"] {
+  background: var(--blush);
+}
+
+.notice[data-tone="ok"] {
+  background: var(--sage);
+}
+
+.textButton {
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.textButton:disabled {
+  cursor: not-allowed;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+@media (forced-colors: active) {
+  .card[data-checked] {
+    outline: 3px solid Highlight;
+  }
+}
