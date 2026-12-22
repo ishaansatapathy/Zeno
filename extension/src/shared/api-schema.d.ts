@@ -265,6 +265,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the signed-in account can be signed in to: with a password, with Google, or both. */
+        get: operations["connections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/forgot-password": {
         parameters: {
             query?: never;
@@ -276,6 +293,128 @@ export interface paths {
         put?: never;
         /** Emails a password reset link, if the account exists. */
         post: operations["forgot_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnects Google from the signed-in account. Safe to repeat. */
+        delete: operations["disconnect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where Google sends the browser back. Never called by a page.
+         * @description Signed in, the browser goes to where the sign-in was started for. Someone new to Zeno goes to `/register/google`
+         *     to finish their account. Connecting from Settings, it goes to `/settings?google=connected`. Otherwise it goes to
+         *     `/login?error=<code>` (or `/settings?google=<code>`), where `code` is one of `google_cancelled`, `google_expired`,
+         *     `google_failed`, `google_unverified`, `google_link_required`, `account_restricted`, `google_in_use`,
+         *     `google_already_connected`, `google_unavailable` or `too_many_attempts`.
+         */
+        get: operations["callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Makes the account a Google sign-up was waiting for, and signs it in.
+         * @description Counts against the same budget as `POST /v1/auth/register`: accounts one network may make in an hour. A request
+         *     from a browser with no sign-up waiting at all is turned away first, and costs nothing: it could not make one.
+         */
+        post: operations["complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts connecting a Google account to the signed-in account. Send the browser to the `url` it answers with.
+         * @description The password is asked for again, so that a session someone else holds is not enough to give them a way in that
+         *     outlives it. Five tries an hour. Google sends the browser back to `/settings?google=connected`, or to
+         *     `/settings?google=<code>` when it did not work.
+         */
+        post: operations["connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Google sign-up waiting to be finished in this browser, to fill in the form that finishes it. */
+        get: operations["pending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sends the browser to Google to sign in. Open it as a page (a link or `location.assign`), never with `fetch`.
+         * @description Comes back through `GET /v1/auth/google/callback` to `next`, or to `/login?error=<code>` when it cannot start:
+         *     `google_unavailable` (not set up here), `too_many_attempts`, or `google_failed`.
+         */
+        get: operations["start"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -332,6 +471,23 @@ export interface paths {
         head?: never;
         /** Renames the signed-in account. */
         patch: operations["update_me"];
+        trace?: never;
+    };
+    "/v1/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which ways to sign in this server offers besides an email and a password. */
+        get: operations["providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/auth/refresh": {
@@ -1390,10 +1546,38 @@ export interface components {
             /** @description Left by the person asking. */
             mine: boolean;
         };
+        /** @description Finishes an account Google started: what Google cannot say. */
+        CompleteGoogleSignupRequest: {
+            /** @description The person's statement that they are at least the minimum age (18). Required. */
+            age_confirmed?: boolean;
+            /** @description Shown to others. */
+            name: string;
+            role?: null | components["schemas"]["SignupRole"];
+        };
         /** @description How a streaming upload ends: the size the recording came to. */
         CompleteRequest: {
             /** Format: int64 */
             size_bytes: number;
+        };
+        ConnectGoogleRequest: {
+            /**
+             * Format: password
+             * @description The account's current password.
+             */
+            password: string;
+        };
+        ConnectGoogleResponse: {
+            /** @description Google's sign-in page: send the browser there. It comes back to Settings. */
+            url: string;
+        };
+        /** @description How the signed-in account can be signed in to. */
+        ConnectionsResponse: {
+            google?: null | components["schemas"]["GoogleConnection"];
+            /**
+             * @description Whether it has a password. An account made with Google has none until one is set through the emailed reset
+             *     link (`POST /v1/auth/forgot-password`).
+             */
+            password: boolean;
         };
         ConsentRecord: {
             analytics: boolean;
@@ -1728,6 +1912,23 @@ export interface components {
             enabled: boolean;
             reason: string;
         };
+        /** @description The Google account that can sign in to this one. */
+        GoogleConnection: {
+            /** Format: date-time */
+            connected_at: string;
+            /**
+             * Format: email
+             * @description The address Google last reported for it. May be absent.
+             */
+            email?: string | null;
+            /** Format: date-time */
+            last_used_at: string;
+        };
+        GoogleSignupResponse: {
+            /** @description Where to go now: a path on the web app. */
+            next: string;
+            user: components["schemas"]["UserResponse"];
+        };
         HeartbeatRequest: {
             /**
              * Format: int32
@@ -1872,6 +2073,13 @@ export interface components {
             /** @description The receipt or transfer reference. The same one is accepted once per creator. */
             reference: string;
         };
+        /** @description The Google sign-up waiting to be finished in this browser. */
+        PendingSignupResponse: {
+            /** Format: email */
+            email: string;
+            /** @description The name on the Google account, to start the form with. May be absent. */
+            name?: string | null;
+        };
         PlanEnvelope: {
             plan: components["schemas"]["PlanResponse"];
         };
@@ -1994,6 +2202,11 @@ export interface components {
              * @description Needed when the page said `requires_password`.
              */
             password?: string | null;
+        };
+        /** @description The ways to sign in this server offers besides an email and a password. */
+        ProvidersResponse: {
+            /** @description Whether "Continue with Google" can be offered. */
+            google: boolean;
         };
         QualityMetrics: {
             /** Format: double */
@@ -3839,6 +4052,45 @@ export interface operations {
             };
         };
     };
+    connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's ways in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionsResponse"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["IngressRateLimited"];
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     forgot_password: {
         parameters: {
             query?: never;
@@ -3928,6 +4180,419 @@ export interface operations {
             };
             /** @description `unavailable`: fails closed. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Google no longer signs in to this account. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `forbidden_origin`: the request came from a site that is not the web app. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `password_required`: the account has no password, so Google is its only way in. Set one through the emailed reset link first. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["IngressRateLimited"];
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    callback: {
+        parameters: {
+            query?: {
+                /** @description Google's one-time code. */
+                code?: string;
+                /** @description Set by Google instead of a code: `access_denied` when the person said no. */
+                error?: string;
+                /** @description Must match this browser's `zeno_gs` cookie. */
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back into the web app. */
+            303: {
+                headers: {
+                    /** @description Where the browser goes. */
+                    Location?: string;
+                    /** @description `zeno_gs` cleared; when signed in, `zeno_at` and `zeno_rt`; when an account is to be finished, `zeno_gp` (fifteen minutes). */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["IngressRateLimited"];
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteGoogleSignupRequest"];
+            };
+        };
+        responses: {
+            /** @description Made and signed in. */
+            200: {
+                headers: {
+                    /** @description `zeno_at` and `zeno_rt`; `zeno_gp` cleared. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleSignupResponse"];
+                };
+            };
+            /** @description `invalid_request`: the body is not valid JSON for this route. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `forbidden_origin`: the request came from a site that is not the web app. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `no_pending_signup`: nothing is waiting, or it took longer than fifteen minutes. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `email_taken`: an account with the address was made meanwhile. Sign in instead. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payload_too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `unsupported_media_type`: send `Content-Type: application/json`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `validation_failed` (see `fields`) or `invalid_request`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `too_many_requests`; wait `Retry-After` seconds. */
+            429: {
+                headers: {
+                    /** @description Seconds until the budget is available again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `unavailable`: the limiter is down, and this route fails closed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectGoogleRequest"];
+            };
+        };
+        responses: {
+            /** @description On its way to Google. */
+            200: {
+                headers: {
+                    /** @description `zeno_gs`, the state Google's answer must match. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectGoogleResponse"];
+                };
+            };
+            /** @description `invalid_request`: the body is not valid JSON for this route. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `wrong_password`, or `forbidden_origin`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `google_unavailable`: signing in with Google is not set up here. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `google_already_connected`: disconnect the one there first. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payload_too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `unsupported_media_type`: send `Content-Type: application/json`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `invalid_request`: valid JSON, but not the shape this route takes (or an unknown field). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `too_many_requests` (five tries an hour), with `Retry-After`. */
+            429: {
+                headers: {
+                    /** @description Seconds until the budget is available again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `unavailable`: fails closed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Waiting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingSignupResponse"];
+                };
+            };
+            /** @description `no_pending_signup`: nothing is waiting, or it took longer than fifteen minutes. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["IngressRateLimited"];
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: {
+                /** @description A path on the web app to go to once signed in. Anything else is ignored: the library. */
+                next?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To Google's sign-in page, or to the web app's sign-in page saying why not. */
+            303: {
+                headers: {
+                    /** @description Where the browser goes. */
+                    Location?: string;
+                    /** @description `zeno_gs`, the state Google's answer must match; HttpOnly, SameSite=Lax, ten minutes. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["IngressRateLimited"];
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4211,6 +4876,36 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description `internal_error`: our fault; safe to retry. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the sign-in page can offer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvidersResponse"];
+                };
+            };
+            429: components["responses"]["IngressRateLimited"];
             /** @description `internal_error`: our fault; safe to retry. */
             500: {
                 headers: {
