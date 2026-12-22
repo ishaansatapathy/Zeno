@@ -1,0 +1,49 @@
+{
+  "$comment": "Every illustration the site uses, where it came from and under what terms. `npm run art` downloads, checks and optimises them into art/<set>/<name>.svg and rewrites art/CREDITS.md. Only public-domain (CC0) artwork goes here. `recolor` swaps one flat colour for another (the doodles come in a loud pink that the site's palette does not have); every colour it names must be found in the drawing, or the drawing is refused.",
+  "licenses": {
+    "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "sets": {
+    "peeps": {
+      "title": "Open Peeps",
+      "author": "Pablo Stanley",
+      "home": "https://www.openpeeps.com/",
+      "license": "CC0-1.0"
+    },
+    "doodles": {
+      "title": "Open Doodles",
+      "author": "Pablo Stanley",
+      "home": "https://www.opendoodles.com/",
+      "license": "CC0-1.0"
+    }
+  },
+  "art": [
+    { "set": "peeps", "name": "peep-14", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e5351d6550b7663a1f206ad_peep-14.svg" },
+    { "set": "peeps", "name": "peep-57", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e535858f5fa1a45cdfa3a07_peep-57.svg" },
+    { "set": "peeps", "name": "peep-10", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e53515e2b568a43f515edd5_peep-10.svg" },
+    { "set": "peeps", "name": "peep-39", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e535637d87131637b0e4379_peep-39.svg" },
+    { "set": "peeps", "name": "peep-1", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e532a2aeba259dc7140a0e2_peep-1.svg" },
+    { "set": "peeps", "name": "peep-5", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e53508c8becbf15dd4f829c_peep-5.svg" },
+    { "set": "peeps", "name": "peep-6", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e5350dd2b568a1afd157d3d_peep-6.svg" },
+    { "set": "peeps", "name": "peep-16", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e535216550b76cb4af21e3d_peep-16.svg" },
+    { "set": "peeps", "name": "peep-24", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e53537dd39923575a522de0_peep-24.svg" },
+    { "set": "peeps", "name": "peep-32", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e5354c88e249320e005285e_peep-32.svg" },
+    { "set": "peeps", "name": "peep-34", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e5355117488c21dec47cfba_peep-34.svg" },
+    { "set": "peeps", "name": "peep-61", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e5358c38e249393f1066ab8_peep-61.svg" },
+    { "set": "peeps", "name": "peep-87", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e535bcfc9925003b4cb6660_peep-87.svg" },
+    { "set": "peeps", "name": "peep-92", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e535c5dc67e79290b963f98_peep-92.svg" },
+    { "set": "peeps", "name": "standing-1", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e536061519705b96fa8d804_peep-standing-1.svg" },
+    { "set": "peeps", "name": "standing-5", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e5360d39b55b049be5795a1_peep-standing-5.svg" },
+    { "set": "peeps", "name": "standing-12", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e5361abc992503993ce737e_peep-standing-12.svg" },
+    { "set": "peeps", "name": "standing-16", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e53622ec67e7957fc9b32e0_peep-standing-16.svg" },
+    { "set": "peeps", "name": "standing-17", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e53624b9b55b0127f5851cf_peep-standing-17.svg" },
+    { "set": "peeps", "name": "standing-22", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e5362e2f5fa1aefa7ffe47c_peep-standing-22.svg" },
+    { "set": "peeps", "name": "standing-25", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e53633a7371bbe22da4c986_peep-standing-25.svg" },
+    { "set": "peeps", "name": "standing-21", "url": "https://cdn.prod.website-files.com/5e51c674258ffe10d286d30a/5e5362c164109d10570651c3_peep-standing-21.svg" },
+    { "set": "doodles", "name": "levitate", "url": "https://opendoodles.s3-us-west-1.amazonaws.com/levitate.svg", "recolor": { "#ff5678": "#b8acee" } },
+    { "set": "doodles", "name": "reading", "url": "https://opendoodles.s3-us-west-1.amazonaws.com/reading.svg", "recolor": { "#ff5678": "#93bce4" } },
+    { "set": "doodles", "name": "clumsy", "url": "https://opendoodles.s3-us-west-1.amazonaws.com/clumsy.svg", "recolor": { "#ff5678": "#eeac9c" } },
+    { "set": "doodles", "name": "meditating", "url": "https://opendoodles.s3-us-west-1.amazonaws.com/meditating.svg", "recolor": { "#ff5678": "#a8c695" } },
+    { "set": "doodles", "name": "sprinting-chalk", "url": "https://opendoodles.s3-us-west-1.amazonaws.com/sprinting.svg", "recolor": { "#000000": "#f1efe8", "#ff5678": "#f4d35e" } }
+  ]
+}

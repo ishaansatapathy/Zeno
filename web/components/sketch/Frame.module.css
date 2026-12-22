@@ -1,0 +1,62 @@
+.frame {
+  position: relative;
+}
+
+.frame[data-tone="sheet"] {
+  --tone: var(--sheet);
+}
+
+.frame[data-tone="butter"] {
+  --tone: var(--butter);
+}
+
+.frame[data-tone="sky"] {
+  --tone: var(--sky);
+}
+
+.frame[data-tone="lilac"] {
+  --tone: var(--lilac);
+}
+
+.frame[data-tone="sage"] {
+  --tone: var(--sage);
+}
+
+.frame[data-tone="blush"] {
+  --tone: var(--blush);
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.layer[data-part="fill"] path {
+  fill: var(--tone);
+}
+
+.layer[data-part="outline"] path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: var(--pen, 2.2);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* pathLength is 1, so a dash of 1 is the whole line: a page can draw it on by moving the offset. */
+  stroke-dasharray: 1 2;
+}
+
+/* Only the first drawing of a boiling outline shows until a page animates the others. */
+.layer[data-boil] path:not(:first-child) {
+  opacity: 0;
+}
+
+/* Content sits just inside the outline and is cut off by it, like a drawing inside a panel. */
+.inside {
+  position: absolute;
+  inset: 1.2%;
+  overflow: hidden;
+}

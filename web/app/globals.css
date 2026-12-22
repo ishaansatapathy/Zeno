@@ -1,0 +1,258 @@
+/*
+ * Zeno's sketchbook. Ink drawings on grey paper, spot colours inside frames and tiles, one dark board
+ * for the numbers. Headings are lettered with a marker (Shantell Sans, drawn by an artist who draws
+ * in black line); everything that has to be read for long is set in Atkinson Hyperlegible Next,
+ * which was made to be read by people with low vision.
+ */
+
+:root {
+  /* The page, like a sheet of grey board. */
+  --paper: #eceae4;
+  /* Frames and cards: lighter paper laid on the board. */
+  --sheet: #fbfaf7;
+  /* Ink for type and lines. Drawings use the same ink. */
+  --ink: #1a1a18;
+  /* Secondary text: 6.4:1 on paper, 7.3:1 on sheet. */
+  --ink-soft: #55534d;
+  /* Pencil: construction lines and sketches only, never words (it is 3:1 on paper). */
+  --pencil: #8d8a82;
+
+  /* Spot colours for frames and tiles, never for type. */
+  --butter: #f4d35e;
+  --sky: #bbd5ec;
+  --lilac: #cec5f0;
+  --sage: #c7d9ba;
+  --blush: #f2cdc4;
+  /* Deeper ones for hatching drawn on top of the light ones. */
+  --butter-deep: #d6a91c;
+  --sky-deep: #6f9fcf;
+  --lilac-deep: #9b8be0;
+  /* The recording light. */
+  --rec: #d64545;
+  /* Words that say something went wrong (9.8:1 on sheet, 8.5:1 on paper), or went right (6.1:1, 5.3:1).
+     The recording light is too light for small type (4:1), so it never carries words. */
+  --fault: #a8322d;
+  --ok: #2f6b3a;
+
+  /* The board the measurements are chalked on. Chalk is 13:1 on it, soft chalk 8:1. */
+  --board: #26302b;
+  --chalk: #f1efe8;
+  --chalk-soft: #c3c6bd;
+
+  --font-hand: var(--font-shantell), "Comic Sans MS", ui-rounded, system-ui, sans-serif;
+  --font-text: var(--font-atkinson), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --gutter: clamp(20px, 4vw, 56px);
+  --max: 1280px;
+  --section: clamp(96px, 12vw, 176px);
+
+  /* Motion: one ease for things arriving, one for things popping, one for lines being drawn. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-pop: cubic-bezier(0.34, 1.5, 0.64, 1);
+  --ease-draw: cubic-bezier(0.65, 0, 0.35, 1);
+
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: 1.125rem;
+  line-height: 1.55;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+h1,
+h2,
+h3,
+p,
+figure,
+blockquote,
+dl,
+dd {
+  margin: 0;
+}
+
+/* Lettered headings: a marker's weight, sentence case, no squeezing. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-hand);
+  font-weight: 640;
+  line-height: 1.04;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.wrap {
+  width: min(100% - 2 * var(--gutter), var(--max));
+  margin-inline: auto;
+}
+
+/* A section's heading and the sentence under it. */
+.head {
+  display: grid;
+  gap: 18px;
+  max-width: 42rem;
+}
+
+.head h2 {
+  font-size: clamp(2.25rem, 1.5rem + 3vw, 4rem);
+}
+
+.head p {
+  font-size: clamp(1.125rem, 1rem + 0.45vw, 1.3125rem);
+  line-height: 1.5;
+  color: var(--ink-soft);
+  max-width: 36em;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip {
+  position: absolute;
+  left: var(--gutter);
+  top: 12px;
+  z-index: 100;
+  padding: 10px 16px;
+  background: var(--ink);
+  color: var(--sheet);
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 999px;
+  transform: translateY(-160%);
+}
+
+.skip:focus-visible {
+  transform: none;
+}
+
+/* The one solid button: ink on paper. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 1.5em;
+  background: var(--ink);
+  color: var(--sheet);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 var(--ink-soft);
+  transition:
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+.button:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 var(--ink-soft);
+}
+
+.button:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink-soft);
+}
+
+/* Handwritten notes beside drawings. */
+.note {
+  font-family: var(--font-hand);
+  font-weight: 500;
+  font-size: 1.1875rem;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+/* Smooth scrolling (Lenis) takes over the wheel; these are its own rules. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+/*
+ * Someone who has asked for less motion gets every drawing finished and still: no entrances, no
+ * boiling lines, no loops. Nothing is hidden by default, so with animation off every element simply
+ * shows in its final place. (The scroll-driven motion is JavaScript, and it does not start at all.)
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Headings whose lines rise into view (motion/scenes.ts splits them with GSAP's SplitText). Each line
+ * is masked; the mask gets room for the marker's descenders and gives it back to the line spacing.
+ */
+.split-line,
+.split-line-mask {
+  display: block;
+}
+
+.split-line-mask {
+  padding-block: 0.04em 0.16em;
+  margin-block: -0.04em -0.16em;
+}

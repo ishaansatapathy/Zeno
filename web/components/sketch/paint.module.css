@@ -1,0 +1,80 @@
+/* Paint for the hand-drawn shapes (Shape.tsx). Sizes are drawing units. */
+
+.sheet {
+  fill: var(--sheet);
+}
+
+.paper {
+  fill: var(--paper);
+}
+
+.butter {
+  fill: var(--butter);
+}
+
+.sky {
+  fill: var(--sky);
+}
+
+.lilac {
+  fill: var(--lilac);
+}
+
+.sage {
+  fill: var(--sage);
+}
+
+.blush {
+  fill: var(--blush);
+}
+
+.ink {
+  fill: var(--ink);
+}
+
+.rec {
+  fill: var(--rec);
+}
+
+.line,
+.hatch {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.line {
+  stroke: var(--ink);
+}
+
+.hatch {
+  stroke-width: 2;
+}
+
+.hatch-butter {
+  stroke: var(--butter-deep);
+}
+
+.hatch-sky {
+  stroke: var(--sky-deep);
+}
+
+.hatch-lilac {
+  stroke: var(--lilac-deep);
+}
+
+.hatch-pencil {
+  stroke: var(--pencil);
+  stroke-width: 1.2;
+}
+
+/*
+ * A line that can be drawn on: its length is 1, so a dash of 1 is the whole line. The gap is 2,
+ * longer than the line, so that hidden (offset 1) no next dash begins at its end: one of no length
+ * there would still be drawn as a dot by the round cap. The other drawn-on lines use 1 2 for the same
+ * reason.
+ */
+.line[data-line],
+.hatch[data-line] {
+  stroke-dasharray: 1 2;
+}

@@ -1,0 +1,14 @@
+.drawing {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/*
+ * The people are black ink on white. Multiplying them onto whatever is behind turns the white into
+ * that colour, so a person drawn on a yellow frame is yellow where the paper shows through, with no
+ * recoloured copies of the files. (It means two of them must not overlap: the one behind would show
+ * through the one in front.) The doodles need none of this: their light parts are already clear.
+ */
+.blend {
+  mix-blend-mode: multiply;
+}
