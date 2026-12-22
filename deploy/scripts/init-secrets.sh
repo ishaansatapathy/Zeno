@@ -41,6 +41,10 @@ put playback_token_secret "$(openssl rand -base64 48 | tr -d '\n')"
 # Wraps every video's content key (32 bytes, base64).
 put content_key_secret    "$(openssl rand -base64 32 | tr -d '\n')"
 
+# Google sign-in's client secret. Empty means no Google button; paste the secret from Google Cloud over it to switch it
+# on (and set GOOGLE_CLIENT_ID in deploy/prod.env). See docs/runbooks/google-sign-in.md.
+put google_client_secret  ""
+
 # A private certificate authority, and a certificate for the database signed by it. The services verify the
 # database against ca.crt (sslmode=verify-full), so a connection cannot be redirected to an impostor.
 if [ ! -e pg_ca_cert ]; then

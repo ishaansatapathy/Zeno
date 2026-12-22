@@ -81,6 +81,7 @@ secrets:
   razorpay_key_id:      { file: ./secrets/razorpay_key_id }
   razorpay_key_secret:  { file: ./secrets/razorpay_key_secret }
   razorpay_webhook_secret: { file: ./secrets/razorpay_webhook_secret }
+  google_client_secret: { file: ./secrets/google_client_secret }
 
 services:
   # ---- the edge ---------------------------------------------------------------------------------------------
@@ -190,6 +191,10 @@ services:
       RAZORPAY_KEY_ID_FILE: /run/secrets/razorpay_key_id
       RAZORPAY_KEY_SECRET_FILE: /run/secrets/razorpay_key_secret
       RAZORPAY_WEBHOOK_SECRET_FILE: /run/secrets/razorpay_webhook_secret
+      # Sign in with Google. The client ID is not a secret; an empty secret file (what init-secrets.sh makes) and no
+      # client ID mean no Google button.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
     secrets:
       - database_url_app
       - pg_ca_cert
@@ -202,6 +207,7 @@ services:
       - razorpay_key_id
       - razorpay_key_secret
       - razorpay_webhook_secret
+      - google_client_secret
     networks: [edge, backend, egress]
     depends_on:
       migrate: { condition: service_completed_successfully }

@@ -70,7 +70,8 @@ Postgres (valid 365 days, **renew it before it ends**; the CA is valid ten years
 somewhere that is not this host: losing it makes every stored video key unreadable.
 
 You provide: `s3_access_key`, `s3_secret_key`, `razorpay_key_id`, `razorpay_key_secret`, `razorpay_webhook_secret`.
-Compose refuses to start if one is missing. `deploy/secrets/` is git-ignored; its directory is mode 700, which is what
+Compose refuses to start if one is missing. `google_client_secret` is made empty, which means no Google sign-in; to switch
+it on, see [google-sign-in.md](google-sign-in.md). `deploy/secrets/` is git-ignored; its directory is mode 700, which is what
 protects the (world-readable, because containers run as other users) files inside.
 
 ## The database
