@@ -84,7 +84,12 @@ fn id_token(nonce: &str, sub: &str, email: &str, verified: bool, extra: Value) -
 
 /// Starts a sign-in and comes back with the token `token` builds for its nonce (none: Google refuses the code), or
 /// with `query` in place of a code. Returns where the browser was sent.
-async fn try_token(app: &App, google: &FakeGoogle, token: impl Fn(&str) -> Option<String>, query: &str) -> String {
+async fn try_token(
+    app: &App,
+    google: &FakeGoogle,
+    token: impl Fn(&str) -> Option<String>,
+    query: &str,
+) -> String {
     let (flow, _) = start(app, "?next=%2Fcourses", &Jar::default()).await;
     let code = format!("c{}", &flow.state[..10]);
     match token(&flow.nonce) {
@@ -115,7 +120,14 @@ async fn come_back(app: &App, flow: &Flow, code: &str) -> Res {
 }
 
 /// Starts a sign-in and comes back from Google as `email` (Google id `sub`).
-async fn google_sign_in(app: &App, google: &FakeGoogle, sub: &str, email: &str, verified: bool, extra: Value) -> (Res, Jar) {
+async fn google_sign_in(
+    app: &App,
+    google: &FakeGoogle,
+    sub: &str,
+    email: &str,
+    verified: bool,
+    extra: Value,
+) -> (Res, Jar) {
     let (flow, _) = start(app, "", &Jar::default()).await;
     let code = format!("code-for-{sub}-{}", &flow.state[..8]);
     google.answer(&code, id_token(&flow.nonce, sub, email, verified, extra));

@@ -143,7 +143,10 @@ pub async fn insert_user_without_password<'e>(
 
 /// Someone proved they hold the mailbox of an account nobody ever verified. Whoever registered it did not, so the
 /// password they chose is dropped along with the doubt. `false` if the account was verified (or erased) meanwhile.
-pub async fn claim_unverified<'e>(db: impl PgExecutor<'e>, user_id: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn claim_unverified<'e>(
+    db: impl PgExecutor<'e>,
+    user_id: Uuid,
+) -> Result<bool, sqlx::Error> {
     let claimed = sqlx::query(
         "update users set email_verified_at = now(), password_hash = '', updated_at = now() \
          where id = $1 and email_verified_at is null and erased_at is null",

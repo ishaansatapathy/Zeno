@@ -14,7 +14,9 @@ use crate::auth::google::dto::{
     CompleteGoogleSignupRequest, ConnectGoogleRequest, ConnectGoogleResponse, ConnectionsResponse,
     GoogleConnection, GoogleSignupResponse, PendingSignupResponse, ProvidersResponse,
 };
-use crate::auth::google::service::{self, Callback, Landing, Refusal, FLOW_MINUTES, PENDING_MINUTES};
+use crate::auth::google::service::{
+    self, Callback, Landing, Refusal, FLOW_MINUTES, PENDING_MINUTES,
+};
 use crate::auth::limits::{self, HOUR};
 use crate::error::{ApiError, ErrorBody};
 use crate::net::limit_bucket;
@@ -165,7 +167,12 @@ pub(crate) async fn start(
     }
     match service::begin(&state, &google, &next, None).await {
         Ok(begun) => {
-            let cookie = flow_cookie(STATE_COOKIE, begun.state, FLOW_MINUTES, state.config.cookie_secure);
+            let cookie = flow_cookie(
+                STATE_COOKIE,
+                begun.state,
+                FLOW_MINUTES,
+                state.config.cookie_secure,
+            );
             go(jar.add(cookie), &begun.url)
         }
         Err(err) => {
@@ -335,8 +342,16 @@ pub(crate) async fn connect(
     let google = state.google.clone().ok_or_else(unavailable)?;
     let begun =
         service::begin_connect(&state, &google, user.id, body.password.into_inner(), &ctx).await?;
-    let cookie = flow_cookie(STATE_COOKIE, begun.state, FLOW_MINUTES, state.config.cookie_secure);
-    Ok((jar.add(cookie), Json(ConnectGoogleResponse { url: begun.url })))
+    let cookie = flow_cookie(
+        STATE_COOKIE,
+        begun.state,
+        FLOW_MINUTES,
+        state.config.cookie_secure,
+    );
+    Ok((
+        jar.add(cookie),
+        Json(ConnectGoogleResponse { url: begun.url }),
+    ))
 }
 
 /// Disconnects Google from the signed-in account. Safe to repeat.

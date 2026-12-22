@@ -190,7 +190,10 @@ pub fn verify(
 /// Compares two secrets in time that does not depend on where they differ.
 pub fn same(a: &str, b: &str) -> bool {
     let (a, b) = (Sha256::digest(a.as_bytes()), Sha256::digest(b.as_bytes()));
-    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.iter()
+        .zip(b.iter())
+        .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+        == 0
 }
 
 /// An unsigned token carrying `claims`, as tests hand one to the stand-in for Google.
@@ -267,10 +270,7 @@ mod tests {
             Err(ClaimsError::Audience)
         );
         let mut shared = with("aud", json!([CLIENT, "other"]));
-        shared
-            .as_object_mut()
-            .unwrap()
-            .remove("azp");
+        shared.as_object_mut().unwrap().remove("azp");
         assert_eq!(check(&shared), Err(ClaimsError::Audience));
         assert!(check(&with("aud", json!([CLIENT]))).is_ok());
         assert_eq!(
@@ -353,7 +353,12 @@ mod tests {
                 .as_deref(),
             Some("AshaRao")
         );
-        assert_eq!(check(&with("email", json!("not an address"))).unwrap().email, None);
+        assert_eq!(
+            check(&with("email", json!("not an address")))
+                .unwrap()
+                .email,
+            None
+        );
         let mut no_email = claims();
         no_email.as_object_mut().unwrap().remove("email");
         let identity = check(&no_email).unwrap();

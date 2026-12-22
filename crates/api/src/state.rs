@@ -102,9 +102,8 @@ impl AppState {
             .build()
             .expect("the payment provider could not be built from its configuration");
         let google = config.google.as_ref().map(|google| {
-            let tokens: Arc<dyn GoogleTokens> = Arc::new(
-                HttpGoogle::new(google).expect("the Google client could not be built"),
-            );
+            let tokens: Arc<dyn GoogleTokens> =
+                Arc::new(HttpGoogle::new(google).expect("the Google client could not be built"));
             Google::new(&config.client_origin, google, tokens)
         });
         Self {

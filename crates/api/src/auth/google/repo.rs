@@ -24,7 +24,10 @@ pub struct NewFlow<'a> {
     pub expires_at: DateTime<Utc>,
 }
 
-pub async fn insert_flow<'e>(db: impl PgExecutor<'e>, flow: &NewFlow<'_>) -> Result<(), sqlx::Error> {
+pub async fn insert_flow<'e>(
+    db: impl PgExecutor<'e>,
+    flow: &NewFlow<'_>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "insert into oauth_sign_in_flows (state_hash, provider, code_verifier, nonce, next_path, link_user_id, expires_at) \
          values ($1, $2, $3, $4, $5, $6, $7)",
@@ -131,7 +134,10 @@ pub async fn touch_identity<'e>(
     Ok(())
 }
 
-pub async fn delete_identity<'e>(db: impl PgExecutor<'e>, user_id: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn delete_identity<'e>(
+    db: impl PgExecutor<'e>,
+    user_id: Uuid,
+) -> Result<bool, sqlx::Error> {
     let deleted = sqlx::query("delete from oauth_identities where provider = $1 and user_id = $2")
         .bind(PROVIDER)
         .bind(user_id)

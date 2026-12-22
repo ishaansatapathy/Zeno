@@ -30,7 +30,11 @@ pub fn password_reset(to: &str, link: &str) -> OutgoingEmail {
     }
 }
 
-pub fn google_connected(to: &str, google_email: Option<&str>, settings_link: &str) -> OutgoingEmail {
+pub fn google_connected(
+    to: &str,
+    google_email: Option<&str>,
+    settings_link: &str,
+) -> OutgoingEmail {
     let which = google_email.map_or_else(
         || "a Google account".to_owned(),
         |email| format!("the Google account {email}"),

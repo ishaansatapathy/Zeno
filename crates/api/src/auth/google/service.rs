@@ -323,7 +323,12 @@ pub async fn finish(
             return stop(Refusal::Failed);
         }
     };
-    let identity = match claims::verify(&token, &google.client_id, &flow.nonce, Utc::now().timestamp()) {
+    let identity = match claims::verify(
+        &token,
+        &google.client_id,
+        &flow.nonce,
+        Utc::now().timestamp(),
+    ) {
         Ok(identity) => identity,
         Err(err) => {
             tracing::warn!(error = %err, "refused Google's ID token");
@@ -454,8 +459,13 @@ async fn connect_by_address(
         crate::playback::repo::end_all_for_user(&mut *tx, user.id, "password_reset").await?;
         crate::enrollments::repo::accept_invites_for_user(&mut tx, user.id).await?;
     }
-    if !google_repo::insert_identity(&mut tx, user.id, &identity.subject, identity.verified_email())
-        .await?
+    if !google_repo::insert_identity(
+        &mut tx,
+        user.id,
+        &identity.subject,
+        identity.verified_email(),
+    )
+    .await?
     {
         // Another sign-in with this Google account got there in the same instant.
         return Err(Problem::Refused(Refusal::Failed));
@@ -499,8 +509,13 @@ async fn connect(
     {
         return Err(Problem::Refused(Refusal::AlreadyConnected));
     }
-    if !google_repo::insert_identity(&mut tx, user_id, &identity.subject, identity.verified_email())
-        .await?
+    if !google_repo::insert_identity(
+        &mut tx,
+        user_id,
+        &identity.subject,
+        identity.verified_email(),
+    )
+    .await?
     {
         return Err(Problem::Refused(Refusal::InUse));
     }
@@ -537,7 +552,10 @@ pub(crate) fn no_pending() -> ApiError {
 }
 
 /// The Google sign-up waiting behind `token`, if it still is.
-pub async fn pending(state: &AppState, token: Option<&str>) -> Result<google_repo::PendingRow, ApiError> {
+pub async fn pending(
+    state: &AppState,
+    token: Option<&str>,
+) -> Result<google_repo::PendingRow, ApiError> {
     let token = token.ok_or_else(no_pending)?;
     google_repo::peek_pending(&state.db, &tokens::hash_opaque_token(token))
         .await?
@@ -578,10 +596,13 @@ pub async fn complete(
         message: "An account with this email already exists. Sign in instead.".into(),
     };
     // Rolling back (by returning) keeps the pending sign-up, so signing in from here still works.
-    let user = repo::insert_user_without_password(&mut *tx, &input.name, &pending.email, input.role)
+    let user =
+        repo::insert_user_without_password(&mut *tx, &input.name, &pending.email, input.role)
+            .await?
+            .ok_or_else(taken)?;
+    if !google_repo::insert_identity(&mut tx, user.id, &pending.subject, Some(&pending.email))
         .await?
-        .ok_or_else(taken)?;
-    if !google_repo::insert_identity(&mut tx, user.id, &pending.subject, Some(&pending.email)).await? {
+    {
         return Err(taken());
     }
     crate::enrollments::repo::accept_invites_for_user(&mut tx, user.id).await?;
@@ -649,7 +670,11 @@ pub async fn begin_connect(
 }
 
 /// Disconnects Google. An account with no password keeps it: there would be no way left to sign in.
-pub async fn disconnect(state: &AppState, user_id: Uuid, ctx: &ClientContext) -> Result<(), ApiError> {
+pub async fn disconnect(
+    state: &AppState,
+    user_id: Uuid,
+    ctx: &ClientContext,
+) -> Result<(), ApiError> {
     let user = service::me(state, user_id).await?;
     if google_repo::identity_of_user(&state.db, user_id)
         .await?
@@ -664,7 +689,10 @@ pub async fn disconnect(state: &AppState, user_id: Uuid, ctx: &ClientContext) ->
         ));
     }
     if google_repo::delete_identity(&state.db, user_id).await? {
-        audit::record(state, Event::new(Kind::GoogleDisconnected, ctx).user(user_id));
+        audit::record(
+            state,
+            Event::new(Kind::GoogleDisconnected, ctx).user(user_id),
+        );
     }
     Ok(())
 }
@@ -706,7 +734,10 @@ mod tests {
         ] {
             assert_eq!(safe_next(bad), DEFAULT_NEXT, "{bad:?}");
         }
-        assert_eq!(safe_next(Some(&format!("/{}", "a".repeat(600)))), DEFAULT_NEXT);
+        assert_eq!(
+            safe_next(Some(&format!("/{}", "a".repeat(600)))),
+            DEFAULT_NEXT
+        );
     }
 
     #[test]

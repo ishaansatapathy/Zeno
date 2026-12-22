@@ -76,7 +76,9 @@ impl GoogleConfig {
             ));
         }
         if !(8..=256).contains(&client_secret.len())
-            || client_secret.chars().any(|c| c.is_whitespace() || c.is_control())
+            || client_secret
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control())
         {
             return Err(invalid(
                 "GOOGLE_CLIENT_SECRET",
@@ -360,7 +362,13 @@ mod tests {
                 false,
             );
             assert!(
-                matches!(result, Err(ConfigError::Invalid { name: "GOOGLE_CLIENT_ID", .. })),
+                matches!(
+                    result,
+                    Err(ConfigError::Invalid {
+                        name: "GOOGLE_CLIENT_ID",
+                        ..
+                    })
+                ),
                 "{bad}"
             );
         }
@@ -370,7 +378,13 @@ mod tests {
                 false,
             );
             assert!(
-                matches!(result, Err(ConfigError::Invalid { name: "GOOGLE_CLIENT_SECRET", .. })),
+                matches!(
+                    result,
+                    Err(ConfigError::Invalid {
+                        name: "GOOGLE_CLIENT_SECRET",
+                        ..
+                    })
+                ),
                 "{bad}"
             );
         }
@@ -389,7 +403,10 @@ mod tests {
         assert_eq!(local.token_url, "http://127.0.0.1:9999/token");
         assert!(matches!(
             GoogleConfig::from_lookup(lookup(&pairs), true),
-            Err(ConfigError::Invalid { name: "GOOGLE_TOKEN_URL", .. })
+            Err(ConfigError::Invalid {
+                name: "GOOGLE_TOKEN_URL",
+                ..
+            })
         ));
         let junk = [
             ("GOOGLE_CLIENT_ID", ID),
