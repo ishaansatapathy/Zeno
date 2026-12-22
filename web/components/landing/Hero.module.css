@@ -1,0 +1,257 @@
+.hero {
+  padding-block: clamp(28px, 5vw, 72px) clamp(72px, 9vw, 128px);
+}
+
+.grid {
+  display: grid;
+  gap: clamp(40px, 6vw, 72px);
+  align-items: center;
+}
+
+@media (min-width: 1040px) {
+  .grid {
+    grid-template-columns: 1fr 1.12fr;
+  }
+}
+
+.copy {
+  display: grid;
+  gap: clamp(22px, 2.6vw, 30px);
+  justify-items: start;
+  /* The headline is sized from this column, so its three lines always fit it. */
+  container-type: inline-size;
+}
+
+.title {
+  /* "The link is ready", the longest line, is 8.5 ems wide in Shantell Sans at this weight. */
+  font-size: min(5rem, 11.2cqi);
+  font-weight: 660;
+  line-height: 1.02;
+}
+
+/* Each line is its own mask: the words rise into it from below. */
+.line {
+  display: block;
+  overflow: clip;
+  /* Room for the marker's descenders inside the mask, given back to the line spacing. */
+  padding-block: 0.04em 0.14em;
+  margin-block: -0.04em -0.14em;
+}
+
+.ink {
+  display: block;
+  white-space: nowrap;
+  font-variation-settings: "BNCE" 0;
+}
+
+.lead {
+  max-width: 34em;
+  font-size: clamp(1.125rem, 1rem + 0.4vw, 1.3125rem);
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+}
+
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.secondary:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+}
+
+.arrow {
+  width: 44px;
+  height: 22px;
+  overflow: visible;
+}
+
+.arrow path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.secondary:hover .arrow {
+  transform: translateX(4px);
+}
+
+.arrow {
+  transition: transform 200ms var(--ease-out);
+}
+
+/*
+ * Live streaming, pinned under the buttons: a card with a LIVE pill stuck on its corner. It links
+ * down to the section. It moves with `translate`, not `transform`, which its entrance animates.
+ */
+.liveNote {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 3px 14px;
+  align-items: center;
+  max-width: 29rem;
+  margin-top: clamp(2px, 1vw, 10px);
+  padding: 14px 20px 15px 14px;
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 var(--ink);
+  rotate: -0.8deg;
+  text-decoration: none;
+  transition:
+    translate 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+.liveNote:hover {
+  translate: -2px -2px;
+  box-shadow: 5px 5px 0 var(--ink);
+}
+
+.liveNote:hover .liveNoteTitle {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 2px;
+}
+
+.liveNoteIcon {
+  grid-row: span 2;
+  width: 40px;
+  height: 40px;
+  overflow: visible;
+}
+
+.waveNear,
+.waveFar {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.liveNoteLight {
+  fill: var(--rec);
+}
+
+.liveNoteTitle {
+  font-family: var(--font-hand);
+  font-size: 1.25rem;
+  font-weight: 660;
+  line-height: 1.15;
+}
+
+.liveNoteText {
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+/* The pill from the studio's title bar: a red light and LIVE. Decoration; the title says it. */
+.liveNotePill {
+  position: absolute;
+  top: -15px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px 4px 9px;
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-family: var(--font-hand);
+  font-size: 0.875rem;
+  font-weight: 760;
+  line-height: 1.2;
+  rotate: 4deg;
+}
+
+.liveNotePill::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rec);
+  animation: on-air 1.8s steps(1, end) infinite;
+}
+
+@keyframes on-air {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* The signal goes out: the near waves, then the far ones, then a rest. */
+@keyframes signal {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  30%,
+  60% {
+    opacity: 1;
+  }
+}
+
+.waveNear {
+  animation: signal 2.4s ease-in-out infinite;
+}
+
+.waveFar {
+  animation: signal 2.4s ease-in-out 0.3s infinite;
+}
+
+/*
+ * The headline writes itself in: each line rises into its mask, and the letters arrive with a little
+ * bounce (Shantell Sans' BNCE axis) that settles as they land. Then the sentence and the buttons.
+ */
+@keyframes rise {
+  from {
+    transform: translateY(104%);
+    font-variation-settings: "BNCE" 100;
+  }
+  55% {
+    transform: none;
+  }
+  to {
+    font-variation-settings: "BNCE" 0;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.ink {
+  animation: rise 1.25s var(--ease-out) calc(0.1s + var(--i) * 0.11s) both;
+}
+
+.lead {
+  animation: fade-up 0.9s var(--ease-out) 0.55s both;
+}
+
+.actions {
+  animation: fade-up 0.9s var(--ease-out) 0.7s both;
+}
+
+.liveNote {
+  animation: fade-up 0.9s var(--ease-out) 0.85s both;
+}

@@ -1,0 +1,118 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  padding-block: 14px;
+  background: var(--paper);
+  transition: transform 420ms var(--ease-out);
+}
+
+/* Slid away while reading down; anything focused inside brings it straight back. */
+.header[data-hidden]:not(:focus-within) {
+  transform: translateY(-105%);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: clamp(20px, 3vw, 40px);
+}
+
+.mark {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 3px;
+  font-family: var(--font-hand);
+  font-size: 1.9rem;
+  font-weight: 760;
+  line-height: 1;
+  text-decoration: none;
+  padding-block: 6px;
+}
+
+/* The recording light after the name. */
+.dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--rec);
+}
+
+.nav ul {
+  display: flex;
+  gap: clamp(18px, 2.4vw, 32px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav a,
+.signIn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: none;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+}
+
+.nav a:hover,
+.signIn:hover {
+  text-decoration-line: underline;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 24px);
+  margin-left: auto;
+}
+
+.start {
+  min-height: 44px;
+}
+
+/* A pencil line under the bar, shown once the page has moved. */
+.rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  width: 100%;
+  height: 9px;
+  opacity: 0;
+  transition: opacity 300ms var(--ease-out);
+}
+
+.rule path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.header[data-scrolled] .rule {
+  opacity: 0.55;
+}
+
+/* Small screens keep the two ways in; the page itself is the menu. The four links need about 57em
+   of bar before they stop breaking onto two lines (measured: 914px at the default 16px text), so
+   they show from 60em. Ems, not pixels, so a reader who sets larger text gets the same margin. */
+@media (max-width: 59.9375em) {
+  .nav {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .start {
+    padding-inline: 1em;
+  }
+
+  .mark {
+    font-size: 1.6rem;
+  }
+}

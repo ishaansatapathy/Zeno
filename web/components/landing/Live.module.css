@@ -1,0 +1,85 @@
+/* Live streaming has the sky to itself: a full-width band between the storyboard and the editor. */
+.live {
+  padding-block: var(--section);
+  background: var(--sky);
+}
+
+.head {
+  margin-bottom: clamp(40px, 5vw, 68px);
+}
+
+/* The drawing sits straight on the band. */
+.stage {
+  margin: 0;
+}
+
+.wide,
+.tall {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.wide {
+  aspect-ratio: 1200 / 496;
+}
+
+.tall {
+  display: none;
+  aspect-ratio: 400 / 618;
+  max-width: 440px;
+  margin-inline: auto;
+}
+
+@media (max-width: 759px) {
+  .wide {
+    display: none;
+  }
+
+  .tall {
+    display: block;
+  }
+}
+
+/* Words inside the drawing. Sizes are drawing units, set on each one. */
+.text {
+  font-family: var(--font-hand);
+  font-weight: 560;
+  fill: var(--ink);
+}
+
+.soft {
+  fill: var(--ink-soft);
+}
+
+.strong {
+  font-weight: 720;
+}
+
+/* White on the ink of the "Go live" button. */
+.text.onInk {
+  fill: var(--sheet);
+}
+
+/* The chat's side rule and the lines standing for comments: lighter than the outlines. */
+.stage .rule {
+  stroke: var(--ink-soft);
+}
+
+/* The person is black ink on white; multiplied, her white takes the colour of the bubble. */
+.blend {
+  mix-blend-mode: multiply;
+}
+
+/* Once live, the light blinks. (Its group is shown and hidden by the page's motion; this is inside.) */
+.recDot {
+  fill: var(--rec);
+  animation: blink 1.8s steps(1, end) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+

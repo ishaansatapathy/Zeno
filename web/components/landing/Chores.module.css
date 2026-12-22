@@ -1,0 +1,121 @@
+.chores {
+  padding-block: clamp(48px, 7vw, 104px) var(--section);
+}
+
+.grid {
+  display: grid;
+  gap: clamp(32px, 5vw, 64px);
+  align-items: center;
+}
+
+@media (min-width: 1000px) {
+  .grid {
+    grid-template-columns: 1.55fr 1fr;
+  }
+}
+
+.text {
+  display: grid;
+  gap: 0.35em;
+  font-size: clamp(1.875rem, 1.1rem + 3vw, 3.5rem);
+}
+
+/* Both parts read as one big sentence: the heading is lettered, the chores are printed. */
+.lede {
+  font-size: 1em;
+  line-height: 1.12;
+}
+
+.list {
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+}
+
+.chore {
+  position: relative;
+  white-space: nowrap;
+}
+
+/* The marker stroke through each chore; its round ends reach a little past the word. */
+.strike {
+  position: absolute;
+  left: -0.04em;
+  right: -0.04em;
+  top: 50%;
+  width: calc(100% + 0.08em);
+  height: 0.5em;
+  translate: 0 -40%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Drawing units: the strike is 24 units tall in an SVG half an em tall, so 5 units is a bold marker. */
+.strike path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 1 2;
+}
+
+.side {
+  display: grid;
+  justify-items: center;
+}
+
+.float {
+  width: min(100%, 420px);
+}
+
+.doodle {
+  width: 100%;
+  height: auto;
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-10px) rotate(-1.5deg);
+  }
+}
+
+.doodle {
+  animation: bob 5s ease-in-out infinite;
+}
+
+/* A note in the margin under the list, its arrow pointing back up at the chores. */
+.note {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: end;
+  gap: 8px;
+  max-width: 27rem;
+  margin-top: 0.3em;
+}
+
+.note p {
+  font-size: clamp(1.1875rem, 1.05rem + 0.4vw, 1.375rem);
+  rotate: -1.5deg;
+  transform-origin: left top;
+}
+
+.noteArrow {
+  align-self: start;
+  width: 64px;
+  height: 56px;
+  overflow: visible;
+}
+
+.noteArrow path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 999px) {
+  .float {
+    width: min(78%, 360px);
+  }
+}

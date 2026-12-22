@@ -1,0 +1,167 @@
+/* The one lilac band on the page: a full-width sheet of colour behind the conversation. */
+.band {
+  padding-block: var(--section);
+  background: var(--lilac);
+}
+
+/* The heading above; under it the player, with the conversation beside it on wide screens. */
+.grid {
+  display: grid;
+  gap: clamp(40px, 5vw, 64px);
+}
+
+.player {
+  position: relative;
+}
+
+@media (min-width: 1040px) {
+  .player {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: clamp(28px, 3vw, 44px);
+    align-items: center;
+  }
+}
+
+.frame {
+  width: 100%;
+  aspect-ratio: 640 / 440;
+}
+
+.screen {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.title {
+  font-family: var(--font-text);
+  font-size: 18px;
+  font-weight: 700;
+  fill: var(--ink-soft);
+}
+
+.board {
+  font-family: var(--font-hand);
+  font-size: 54px;
+  font-weight: 640;
+  fill: var(--ink);
+}
+
+.hatch {
+  fill: none;
+  stroke: var(--lilac-deep);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.track {
+  opacity: 0.35;
+}
+
+.progress {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 1 2;
+}
+
+.time {
+  font-family: var(--font-text);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink);
+}
+
+
+/* ── The conversation: under the player on small screens, beside it on wide ones. ── */
+
+.thread {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 1040px) {
+  .thread {
+    gap: 18px;
+    margin: 0;
+  }
+}
+
+.bubble {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 10px;
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 18px 18px 18px 6px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+/* Stuck on by hand, not quite straight. */
+.bubble:nth-child(odd) {
+  rotate: -0.6deg;
+}
+
+.bubble:nth-child(even) {
+  rotate: 0.8deg;
+}
+
+.reaction {
+  grid-template-columns: auto auto;
+  justify-self: start;
+  gap: 18px;
+  padding-left: 14px;
+}
+
+.avatar {
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--butter);
+}
+
+.avatarPeep {
+  width: 100%;
+  height: auto;
+  margin-top: 2px;
+  transform: scale(1.3);
+  transform-origin: 50% 20%;
+}
+
+.words {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.name {
+  font-family: var(--font-hand);
+  font-weight: 640;
+  font-size: 1.125rem;
+  line-height: 1.2;
+}
+
+.text {
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.at {
+  align-self: start;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+

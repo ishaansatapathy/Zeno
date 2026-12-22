@@ -1,0 +1,88 @@
+.library {
+  padding-block: var(--section);
+}
+
+.head {
+  margin-bottom: clamp(40px, 5vw, 64px);
+}
+
+.grid {
+  display: grid;
+  gap: clamp(36px, 4vw, 56px) clamp(24px, 3vw, 40px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 700px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 960px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 320 / 200;
+  margin-bottom: 14px;
+  overflow: visible;
+}
+
+/* Words inside the drawings. Sizes are drawing units, set on each one. */
+.text {
+  font-family: var(--font-hand);
+  font-weight: 560;
+  fill: var(--ink);
+}
+
+.soft {
+  fill: var(--ink-soft);
+}
+
+.strong {
+  font-weight: 720;
+}
+
+.text.onInk {
+  fill: var(--sheet);
+}
+
+/* People are black ink on white; multiplied, their white takes the colour behind them. */
+.blend {
+  mix-blend-mode: multiply;
+}
+
+/* The meeting is being recorded. */
+.recDot {
+  fill: var(--rec);
+  animation: rec-blink 1.8s steps(1, end) infinite;
+}
+
+@keyframes rec-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.card h3 {
+  font-size: clamp(1.3125rem, 1.1rem + 0.6vw, 1.625rem);
+}
+
+.card p {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}

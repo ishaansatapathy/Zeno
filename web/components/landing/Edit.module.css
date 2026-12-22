@@ -1,0 +1,87 @@
+.edit {
+  padding-block: var(--section);
+}
+
+.head {
+  margin-bottom: clamp(40px, 5vw, 68px);
+}
+
+/* The editor window and the tall cut: side by side from 760px, in the ratio of their widths. */
+.board {
+  display: grid;
+  gap: clamp(28px, 4vw, 48px);
+  align-items: start;
+  margin: 0;
+}
+
+@media (min-width: 760px) {
+  .board {
+    grid-template-columns: minmax(0, 560fr) minmax(0, 240fr);
+  }
+}
+
+.window,
+.cut {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.window {
+  aspect-ratio: 560 / 440;
+}
+
+.cut {
+  aspect-ratio: 240 / 440;
+}
+
+@media (max-width: 759px) {
+  .cut {
+    max-width: 260px;
+    margin-inline: auto;
+  }
+}
+
+/* Words inside the drawing. Sizes are drawing units, set on each one. */
+.text {
+  font-family: var(--font-hand);
+  font-weight: 560;
+  fill: var(--ink);
+}
+
+.soft {
+  fill: var(--ink-soft);
+}
+
+.strong {
+  font-weight: 720;
+}
+
+.text.onInk {
+  fill: var(--sheet);
+}
+
+/* The caption's word being said. */
+.text.lit {
+  fill: var(--butter);
+}
+
+/* The ruler and the waveforms: lighter than the outlines. */
+path.rule {
+  stroke: var(--ink-soft);
+}
+
+path.playhead {
+  stroke: var(--rec);
+}
+
+/* A word on the caption bar in the small drawing: white on its ink. */
+path.onInkLine {
+  stroke: var(--sheet);
+}
+
+/* The person is black ink on white; multiplied, her white takes the colour behind her. */
+.blend {
+  mix-blend-mode: multiply;
+}

@@ -1,0 +1,67 @@
+.who {
+  padding-block: var(--section);
+}
+
+.head {
+  margin-bottom: clamp(40px, 5vw, 64px);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(28px, 3.2vw, 44px) clamp(16px, 2.4vw, 32px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.person {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.frame {
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 10px;
+}
+
+/* The person stands at the bottom of the frame, cut off at the chest like a portrait. */
+.face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.peep {
+  width: 82%;
+  height: auto;
+  margin-bottom: -26%;
+  transform-origin: 50% 90%;
+  transition: transform 380ms var(--ease-pop);
+}
+
+@media (hover: hover) {
+  .person:hover .peep {
+    transform: rotate(-4deg) translateY(-3%);
+  }
+}
+
+.person h3 {
+  font-size: clamp(1.3125rem, 1.1rem + 0.6vw, 1.625rem);
+}
+
+.person p {
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}

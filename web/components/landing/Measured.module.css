@@ -1,0 +1,86 @@
+/* The board: the one dark band, chalk on slate. */
+.board {
+  position: relative;
+  overflow: clip;
+  padding-block: clamp(140px, 16vw, 220px) var(--section);
+  background: var(--board);
+  color: var(--chalk);
+}
+
+.head {
+  margin-bottom: clamp(44px, 6vw, 80px);
+}
+
+.head p {
+  color: var(--chalk-soft);
+}
+
+/* Someone running flat out across the top of the board. The page's motion moves them as it scrolls. */
+.runner {
+  position: absolute;
+  top: clamp(8px, 2vw, 28px);
+  right: var(--gutter);
+  width: clamp(150px, 20vw, 260px);
+  pointer-events: none;
+}
+
+.runnerArt {
+  width: 100%;
+  height: auto;
+}
+
+.list {
+  display: grid;
+  gap: clamp(32px, 4vw, 52px) clamp(40px, 6vw, 96px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 900px) {
+  .list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Rows of the list share a height; each item keeps its value and sentence together at the top. */
+.item {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 4px 20px;
+  align-items: center;
+  align-content: start;
+}
+
+.box {
+  width: 48px;
+  height: 48px;
+  overflow: visible;
+}
+
+.box path {
+  fill: none;
+  stroke: var(--chalk);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.box .tick {
+  stroke: var(--butter);
+  stroke-width: 3.6;
+  stroke-dasharray: 1 2;
+}
+
+.value {
+  font-family: var(--font-hand);
+  font-size: clamp(2.25rem, 1.7rem + 2vw, 3.25rem);
+  font-weight: 640;
+  line-height: 1;
+}
+
+.text {
+  grid-column: 2;
+  max-width: 30em;
+  color: var(--chalk-soft);
+}

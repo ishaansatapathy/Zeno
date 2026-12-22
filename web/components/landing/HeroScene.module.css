@@ -1,0 +1,346 @@
+.scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 720 / 650;
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* ── Paint. Sizes are in drawing units: the whole scene scales together. ── */
+
+.ink,
+.inkThin,
+.inkBold,
+.inkThick,
+.tick,
+.hatchButter {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ink {
+  stroke-width: 2.4;
+}
+
+.inkThin {
+  stroke-width: 1.8;
+}
+
+.inkBold {
+  stroke-width: 2.8;
+}
+
+.inkThick {
+  stroke-width: 3.2;
+}
+
+.tick {
+  stroke-width: 3.4;
+  stroke-dasharray: 1 2;
+}
+
+.hatchButter {
+  stroke: var(--butter-deep);
+  stroke-width: 2.4;
+}
+
+.fillSheet {
+  fill: var(--sheet);
+}
+
+.fillButter {
+  fill: var(--butter);
+}
+
+.fillSky {
+  fill: var(--sky);
+}
+
+.fillLilac {
+  fill: var(--lilac);
+}
+
+.fillSage {
+  fill: var(--sage);
+}
+
+.fillInk {
+  fill: var(--ink);
+}
+
+.blend {
+  mix-blend-mode: multiply;
+}
+
+.recDot {
+  fill: var(--rec);
+}
+
+.label,
+.clock,
+.quality,
+.tab,
+.code {
+  font-family: var(--font-text);
+  fill: var(--ink);
+}
+
+.label,
+.clock {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+
+.quality {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.tab {
+  font-size: 17px;
+  font-weight: 700;
+  fill: var(--ink-soft);
+}
+
+.code {
+  font-size: 17px;
+  font-weight: 500;
+  fill: var(--ink-soft);
+}
+
+.board {
+  font-family: var(--font-hand);
+  font-size: 48px;
+  font-weight: 640;
+  fill: var(--ink);
+}
+
+.hand {
+  font-family: var(--font-hand);
+  font-size: 22px;
+  font-weight: 500;
+  fill: var(--ink);
+}
+
+/* The dotted trail behind the plane, and the stroke that uncovers it. */
+.trail {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 9;
+}
+
+.trailMask {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 18;
+  stroke-dasharray: 1 2;
+}
+
+.route {
+  fill: none;
+  stroke: none;
+}
+
+/* Lines that boil: only the first drawing shows until the motion below takes turns with the others. */
+.scene [data-boil] > path:not(:first-child) {
+  opacity: 0;
+}
+
+/* ── The entrance: the drawing draws itself once, then the loop takes over (motion/scenes.ts). ── */
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+}
+
+@keyframes boil {
+  0% {
+    opacity: 1;
+  }
+  33.333% {
+    opacity: 0;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes talk {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.scene [data-draw] {
+  stroke-dasharray: 1 2;
+}
+
+.window > path:first-child {
+  animation: appear 0.4s var(--ease-out) both;
+}
+
+.window [data-boil] > path:first-child {
+  animation:
+    draw 0.9s var(--ease-draw) 0.1s both,
+    boil 1.2s step-end 2.4s infinite;
+}
+
+.window > path[data-draw] {
+  animation: draw 0.5s var(--ease-draw) 0.55s both;
+}
+
+.window > path:not([data-draw]):not(:first-child),
+.window > text {
+  animation: appear 0.4s var(--ease-out) 0.6s both;
+}
+
+.lesson > path:nth-child(1) {
+  animation: draw 0.7s var(--ease-draw) 1s both;
+}
+
+.lesson > path:nth-child(2) {
+  animation: draw 0.8s var(--ease-draw) 0.7s both;
+}
+
+.lesson > path:nth-child(3) {
+  animation: draw 0.4s var(--ease-draw) 0.95s both;
+}
+
+.lesson > text {
+  animation: appear 0.5s var(--ease-out) 1.15s both;
+}
+
+.lesson > path:nth-child(5) {
+  animation: draw 0.4s var(--ease-draw) 1.4s both;
+}
+
+.bubble,
+.pill,
+.tile {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.bubble {
+  animation: pop 0.6s var(--ease-pop) 0.45s both;
+}
+
+.pill {
+  animation: pop 0.5s var(--ease-pop) 0.85s both;
+}
+
+.tile {
+  animation: pop 0.5s var(--ease-pop) calc(1.1s + var(--i) * 0.12s) both;
+}
+
+.cloud > path:first-child {
+  animation: appear 0.5s var(--ease-out) 1.05s both;
+}
+
+.cloud > path[data-draw] {
+  animation: draw 0.8s var(--ease-draw) 0.95s both;
+}
+
+.chunks {
+  animation: appear 0.5s var(--ease-out) 1.4s both;
+}
+
+.cloudNote > text,
+.viewersNote > text {
+  animation: appear 0.5s var(--ease-out) 1.6s both;
+}
+
+.cloudNote > path,
+.viewersNote > path {
+  animation: appear 0.2s linear 1.7s both;
+}
+
+.cloudNote > path[data-draw],
+.viewersNote > path[data-draw] {
+  animation: draw 0.5s var(--ease-draw) 1.65s both;
+}
+
+.flight {
+  animation: appear 0.5s var(--ease-out) 1.75s both;
+}
+
+/* Boiling outlines take turns, a third of a cycle each, once the drawing is finished. */
+.scene [data-boil] > path:nth-child(2) {
+  animation: boil 1.2s step-end 2.8s infinite;
+}
+
+.scene [data-boil] > path:nth-child(3) {
+  animation: boil 1.2s step-end 3.2s infinite;
+}
+
+.bubble [data-boil] > path:first-child {
+  animation: boil 1.2s step-end 2.4s infinite;
+}
+
+/* While recording: the light blinks and the voice moves. */
+.recDot {
+  animation: blink 1.1s steps(1) infinite;
+}
+
+.voiceBar {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scaleY(0.5);
+  animation: talk 0.5s ease-in-out infinite;
+}
+
+.voiceBar:nth-child(2) {
+  animation-duration: 0.42s;
+  animation-delay: -0.1s;
+}
+
+.voiceBar:nth-child(3) {
+  animation-duration: 0.56s;
+  animation-delay: -0.3s;
+}
+
+.voiceBar:nth-child(4) {
+  animation-duration: 0.38s;
+  animation-delay: -0.2s;
+}
+
+.voiceBar:nth-child(5) {
+  animation-duration: 0.47s;
+  animation-delay: -0.15s;
+}

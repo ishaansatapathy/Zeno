@@ -1,0 +1,239 @@
+.how {
+  padding-block: var(--section);
+}
+
+.top {
+  margin-bottom: clamp(36px, 5vw, 64px);
+}
+
+/* The rail slides sideways under this; frames off either edge are cut off at the screen's edge. */
+.viewport {
+  overflow-x: clip;
+}
+
+/* ── Stacked (phones, and any screen without motion): one column, then two. ── */
+
+.track {
+  display: grid;
+  gap: clamp(48px, 6vw, 72px) clamp(32px, 4vw, 56px);
+  width: min(100% - 2 * var(--gutter), var(--max));
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 720px) {
+  .track {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.panel {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 22px;
+}
+
+.frame {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.drawing {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.caption {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.caption h3 {
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 1.875rem);
+}
+
+.caption p {
+  grid-column: 2;
+  max-width: 30em;
+  color: var(--ink-soft);
+}
+
+.number {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-family: var(--font-hand);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.number svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.number path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* The arrow from one frame to the next only makes sense in a row. */
+.link {
+  display: none;
+}
+
+/* ── The rail: wide screens with motion. The page's motion sets data-rail and holds the section still while the frames slide by. ── */
+
+.how[data-rail] {
+  --panel: min(560px, 40vw, (100svh - 330px) * 4 / 3);
+  --gap: clamp(64px, 7vw, 120px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100svh;
+  padding-block: clamp(28px, 5svh, 56px);
+}
+
+.how[data-rail] .top {
+  margin-bottom: clamp(20px, 4svh, 44px);
+}
+
+.how[data-rail] .track {
+  display: flex;
+  width: max-content;
+  gap: var(--gap);
+  padding-inline: max(var(--gutter), (100vw - var(--max)) / 2);
+  will-change: transform;
+}
+
+.how[data-rail] .panel {
+  flex: none;
+  width: var(--panel);
+}
+
+.how[data-rail] .link {
+  display: block;
+  position: absolute;
+  left: 100%;
+  top: calc(var(--panel) * 0.375 - 24px);
+  width: var(--gap);
+  height: 48px;
+  padding-inline: 10px;
+  overflow: visible;
+}
+
+.link path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.link path:first-child {
+  stroke-dasharray: 1 2;
+}
+
+/* ── Inside the drawings (drawing units). ── */
+
+.blend {
+  mix-blend-mode: multiply;
+}
+
+.fillButter {
+  fill: var(--butter);
+}
+
+.recDot {
+  fill: var(--rec);
+}
+
+.inkDot {
+  fill: var(--ink);
+}
+
+.mark {
+  font-family: var(--font-hand);
+  font-size: 26px;
+  font-weight: 760;
+  fill: var(--ink);
+}
+
+.label {
+  font-family: var(--font-text);
+  font-size: 17px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+
+.small {
+  font-family: var(--font-text);
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--ink-soft);
+}
+
+.buttonText {
+  font-family: var(--font-text);
+  font-size: 16px;
+  font-weight: 700;
+  fill: var(--sheet);
+}
+
+.hand {
+  font-family: var(--font-hand);
+  font-size: 19px;
+  font-weight: 560;
+  fill: var(--ink);
+}
+
+.big {
+  font-family: var(--font-hand);
+  font-size: 30px;
+  font-weight: 680;
+  fill: var(--ink);
+}
+
+.hand1 {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.wave rect {
+  fill: var(--ink);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes talk {
+  50% {
+    transform: scaleY(0.35);
+  }
+}
+
+.wave rect {
+  animation: talk 0.6s ease-in-out infinite;
+}
+
+.wave rect:nth-child(2) {
+  animation-delay: -0.2s;
+}
+
+.wave rect:nth-child(3) {
+  animation-delay: -0.4s;
+}
+
+.wave rect:nth-child(4) {
+  animation-delay: -0.1s;
+}
